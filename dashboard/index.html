@@ -1907,6 +1907,26 @@ function sessionInfo() {
   });
   return { start, stop, note, live: !!start && !stop };
 }
+// While an agent is live, the dashboard follows ITS tab and session start (from today's START row:
+// tab="…" · pricing unlocks <time>  → session start = unlock − 75 min), so "Next chat in" and the timeline
+// show the real times – e.g. the 11 AM tab running for a 10 AM session.
+let liveSyncKey = '', liveSyncBusy = false;
+async function syncLiveRun() {
+  const info = sessionInfo();
+  if (!info.live || liveSyncBusy || isFifteen()) return;
+  const tab = (String(info.note).match(/tab="([^"]+)"/) || [])[1];
+  const unlock = parseClock((String(info.note).match(/pricing unlocks ([\d:]+\s*[ap]m)/i) || [])[1] || '');
+  if (!tab || !unlock) return;
+  const key = `${todayStr()}|${hhmm(info.start)}|${tab}|${hhmm(unlock)}`;
+  if (key === liveSyncKey) return;
+  if (!S.tabs.some((t) => t.name === tab)) return; // the live tab belongs to another webinar card
+  liveSyncBusy = true;
+  try {
+    if (S.tab?.name !== tab) await selectTab(tab);
+    liveSyncKey = key;
+    setSessionStart(hhmm(new Date(unlock.getTime() - 75 * 60e3)));
+  } finally { liveSyncBusy = false; }
+}
 function todays(rows) {
   const t = todayStr(), st = sessionInfo().start;
   return rows.filter((r) => r[0] === t && (!st || (parseClock(r[1]) || 0) >= st));
@@ -2882,6 +2902,7 @@ async function boot() {
 setInterval(() => {
   const now = new Date(); $('#orbClock').textContent = `${fmtFull(now)} IST`; $('#footClock').textContent = now.toLocaleString('en-IN', { timeZone: TZ });
   tickSchedule();
+  syncLiveRun().catch(() => {});
   if (S.armed && Date.now() >= S.armed.at && !S.active) {
     const a = S.armed; S.armed = null; store.set('autopilot.armed', null);
     if (S.tab?.name === a.tab) { S.mode = a.mode; launch(); }
