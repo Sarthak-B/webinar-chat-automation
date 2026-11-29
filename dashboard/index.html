@@ -2170,7 +2170,8 @@ function renderConversations(switched = false) {
   $('#cfAll').textContent = people.length; $('#cfReplied').textContent = people.filter((c) => c.replied).length;
   $('#cfTeam').textContent = people.filter((c) => c.team).length; $('#cfNumber').textContent = people.filter((c) => c.number).length; $('#cfNoNum').textContent = people.filter((c) => !c.number).length;
   const q = S.csearch || '';
-  const vis = convs.filter((c) => (S.cfilter === 'all' || (S.cfilter === 'questions' && (c.broadcast || asked(c))) || (S.cfilter === 'replied' && c.replied) || (S.cfilter === 'team' && c.team) || (S.cfilter === 'number' && c.number) || (S.cfilter === 'nonum' && !c.number)) && (S.cfilter === 'all' || S.cfilter === 'questions' || !c.broadcast))
+  const fAll = S.cfilter === 'all' || !!S.csearch.trim(); // a search looks through EVERYONE, whatever filter is on
+  const vis = convs.filter((c) => (fAll || (S.cfilter === 'questions' && (c.broadcast || asked(c))) || (S.cfilter === 'replied' && c.replied) || (S.cfilter === 'team' && c.team) || (S.cfilter === 'number' && c.number) || (S.cfilter === 'nonum' && !c.number)) && (fAll || S.cfilter === 'questions' || !c.broadcast))
     .filter((c) => !q || c.name.toLowerCase().includes(q) || c.ev.some((e) => String(e.text).toLowerCase().includes(q)));
   if (!S.conv || !convs.some((c) => c.name === S.conv)) S.conv = (people.find(asked) || people[0] || convs[0] || {}).name || null;
 
