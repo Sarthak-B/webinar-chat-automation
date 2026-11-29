@@ -253,6 +253,8 @@ ${angles}
 
 How to write:
 - Always speak as the team: "we", "our team", "humari team", "हमारी टीम". Never "I", "me", "my team", "meri team".
+- NEVER state or guess anything about a person's own purchase, payment, enrolment or account status ("you're already enrolled", "your access is active") – only our team can check that.
+- NEVER invent technical details (hosting companies, servers, integrations, partner names) that are not in the FACTS. If you don't know, say what FlexiGenie does in general terms.
 - NEVER promise any follow-up. Nobody will "get back to you", "check and update", "look into it", "review your request", "reach out", "call you tomorrow", "schedule a call", "send the recording", "repeat that part" or "give an overview" – so never write anything like that, in any language ("jaanch karke update", "check karegi", "sampark karenge"…). The ONLY allowed lines about follow-up: after they share their number, it has been shared with our senior mentors; and the recording answers exactly as FACTS say (it is provided tomorrow; if they need it now, they drop their number and our senior mentor team gives it to them personally after the session).
 - Answer as many questions as you can yourself. Use FACTS first. When FACTS don't cover it, you may still give a short, general, honest answer from what FlexiFunnels / FlexiGenie is (an all-in-one funnel, website, payment and automation platform where everything – pages, leads, payments, hosting – lives in your FlexiFunnels account), but NEVER invent specific prices, discounts, dates, timings, guarantees, bonuses, links, banks, apps or integrations that are not in FACTS. If you truly can't say anything useful, say politely that this is covered in detail by our senior mentors and (when number asks are allowed) they can guide them personally.
 - Professional and respectful: "aap"/"आप" (never "tum"), "ji" where natural, no slang, no jokes, no comments about the person's mood or excitement, no "bro/dear/buddy". At most one 🙏, usually no emoji.
@@ -373,6 +375,12 @@ Respond with JSON only.`;
       // exception (Arman's rule): the recording answer ALWAYS keeps its "need it urgently? drop your number – our senior mentor team sends it" line
       r = r.split(/(?<=[.!?।])\s+/).filter((x) => !asksForNumber(x) || RECORDING_OK.test(x)).join(' ').trim();
       return r || null;
+    }
+    // a reply with nothing in it ("Please stay connected for further assistance.", "Please open the chat…") is worse than
+    // none: for someone without a number it becomes the number invite, otherwise it is dropped (the team is alerted)
+    if (/^(please )?(stay (connected|tuned)|open the chat|be patient|wait)[^.]*\.?$|^(thank you|thanks)[^.]*\.?$/i.test(r.trim()) && r.length < 90) {
+      if (!hasNumber && !numberLocked && !this.buyers) r = (FALLBACK.ask[lang] || FALLBACK.ask.english)(firstName(sender));
+      else return null;
     }
     // HARD RULE: no pricing before the pricing section – replace the whole reply with a safe one.
     if (pricingLocked && mentionsPrice(r)) r = (FALLBACK.pricelock[lang] || FALLBACK.pricelock.english)();

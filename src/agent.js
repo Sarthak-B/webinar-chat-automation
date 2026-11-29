@@ -354,6 +354,8 @@ function crowdMode() {
   while (arrivals.length && now - arrivals[0].at > 60_000) arrivals.shift();
   return now - lastPromptAt < 3 * 60_000 || new Set(arrivals.map((a) => a.sender)).size >= 6;
 }
+const WANTS_CALL = /\b(talk to (the )?(support|team|mentor|someone|you)|speak (to|with) (the )?(support|team|mentor|someone)|support team|customer (care|support)|call me|call karo|call kar(iye|na|do)|callback|call back|phone kar|baat kar(ni|na|ni hai|wa)|mentor ka (number|no)|support ka (number|no)|contact (number|no) (do|dijiye|de do|send|bhejo)|give (me )?(your|the|mentor'?s?|support) (number|contact))\b/i;
+const ALREADY_PAID = /\b(already (paid|enrolled|purchased|bought|subscribed|a (member|customer|buyer))|(had|have|has) (already )?(enrolled|paid|purchased|bought) (this|it|last)|enrolled (this|it )?last year|paid (this|the|that) amount|(mother|mom|mumma|mummy|father|papa|dad|wife|husband|brother|sister)\b[^.]{0,60}\b(enrolled|paid|purchased|bought))/i;
 const STRONG_QUESTION = /[?？]|\b(what|how|why|when|where|which|kya|kaise|kese|kaisa|kyu|kyun|kab|kahan|kitna|kitni|kitne|price|cost|fee|fees|emi|refund|payment|pay|link|login|access|problem|issue|error|support|hindi)\b|क्या|कैसे|कितना|कब|कहाँ|क्यों/i;
 
 // Proof the agent is still connected: a message it sends to Everyone must appear in its own chat.
@@ -636,6 +638,24 @@ async function handle(sender, text) {
       return;
     }
     text = rest; // "9876543210, EMI hai?" → one reply that thanks them AND answers (hasNumber is already set)
+  }
+  const fn = firstName(sender);
+  // "I want to talk to support / give me the mentor's number / call me" → the answer IS: share your number (or: we have it)
+  if (!cfg.buyers && WANTS_CALL.test(text)) {
+    const msg = hasNumber.has(sender)
+      ? `${fn ? `${fn}, w` : 'W'}e have your number – our senior mentors will call you personally.`
+      : `${fn ? `${fn}, p` : 'P'}lease type your contact number here – our senior mentors will call you personally.`;
+    enqueue({ prio: 1, text: msg, to: sender, kind: hasNumber.has(sender) ? 'REPLY' : 'NUMBER ASK', said: text, note: 'wants a call / support' });
+    if (!hasNumber.has(sender)) noteAsk(sender);
+    lastReplyTo.set(sender, Date.now());
+    return;
+  }
+  // existing buyer / already paid / family member's enrolment: the AI must never guess their status – a person checks it
+  if (!cfg.buyers && ALREADY_PAID.test(text)) {
+    const msg = `${fn ? `${fn}, t` : 'T'}hank you for telling us. Our senior mentor team will check the existing enrolment and call you personally${hasNumber.has(sender) ? '.' : ' – please type your contact number here.'}`;
+    enqueue({ prio: 1, text: msg, to: sender, kind: 'REPLY', said: text, note: 'existing enrolment – team to check', onDone: (ok) => ok && record('NEEDS TEAM', sender, '', text, 'Existing enrolment / already paid – please check their account and call them') });
+    lastReplyTo.set(sender, Date.now());
+    return;
   }
   // CLOSING PUSH: "1", "yes sir", "ok", a city… from someone WITHOUT a number → a soft "thanks for staying – share your
   // number" reply (no question to answer). Someone who already shared a number only gets answers to real questions.
