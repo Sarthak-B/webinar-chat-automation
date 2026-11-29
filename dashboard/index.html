@@ -1910,11 +1910,20 @@ function sessionInfo() {
 // While an agent is live, the dashboard follows ITS tab and session start (from today's START row:
 // tab="…" · pricing unlocks <time>  → session start = unlock − 75 min), so "Next chat in" and the timeline
 // show the real times – e.g. the 11 AM tab running for a 10 AM session.
-let liveSyncKey = '', liveSyncBusy = false;
+let liveSyncKey = '', liveSyncBusy = false, liveSwitched = '';
 async function syncLiveRun() {
   const info = sessionInfo();
-  if (!info.live || liveSyncBusy || isFifteen()) return;
+  if (!info.live || liveSyncBusy) return;
   const tab = (String(info.note).match(/tab="([^"]+)"/) || [])[1];
+  // the live tab belongs to another webinar card (e.g. Faceless is open while 10 Min Business runs) → switch once
+  const owner = !tab ? '' : /faceless/i.test(tab) ? 'faceless' : /\bday\s*\d+/i.test(tab) ? 'fifteen' : 'business';
+  if (owner && owner !== S.webinar && liveSwitched !== `${todayStr()}|${hhmm(info.start)}|${tab}`) {
+    liveSwitched = `${todayStr()}|${hhmm(info.start)}|${tab}`;
+    liveSyncBusy = true;
+    try { await switchWebinar(owner); } finally { liveSyncBusy = false; }
+    return; // next tick selects the tab
+  }
+  if (isFifteen()) return;
   const unlock = parseClock((String(info.note).match(/pricing unlocks ([\d:]+\s*[ap]m)/i) || [])[1] || '');
   if (!tab || !unlock) return;
   const key = `${todayStr()}|${hhmm(info.start)}|${tab}|${hhmm(unlock)}`;
