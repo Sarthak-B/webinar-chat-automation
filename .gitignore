@@ -6,3 +6,5 @@ zoom-session.b64
 *.log
 *.png
 debug/
+
+!dashboard/og-image.png
