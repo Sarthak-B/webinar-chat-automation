@@ -934,14 +934,9 @@ async function chatLoop() {
 const zoomTime = (t) => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)$/i); return m ? `${Number(m[1])}:${m[2]}:${m[3] || '00'} ${m[4].toLowerCase()}` : ''; };
 const zoomDate = (t) => { const c = zoomTime(t); if (!c) return null; const [hms, ap] = c.split(' '); let [h, mi, se] = hms.split(':').map(Number); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; const d = new Date(); d.setHours(h, mi, se, 0); return d; };
 function handleIncoming(m, { note = '', noReply = false } = {}) {
-  if (ownTexts.has(norm(m.text))) {
-    const self = cleanSender(m.sender).name.toLowerCase();
-    if (self && !teamSet.has(self)) {
-      teamSet.add(self);
-      log(`Recognised "${self}" as the agent's own Zoom name – its messages are ignored`);
-    }
-    return;
-  }
+  // The agent's own messages come under the team name (Saurabh Bhatnagar) and are skipped below.
+  // NEVER treat an attendee as the agent just because they typed the same text as a timed chat
+  // ("Yes", "T", "F", "WOW"…) – that used to silence everything they typed afterwards, numbers included.
   const { name, isTeam } = cleanSender(m.sender);
   if (!name || isTeam) return;
   record('IN', name, '', m.text, note || (m.time ? `sent ${zoomTime(m.time)}` : '')); // every attendee message, so the dashboard can show full conversations
