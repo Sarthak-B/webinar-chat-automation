@@ -776,6 +776,7 @@ async function outboxLoop() {
 // Number safety net: read the whole chat from the top and save any number that isn't saved yet.
 let sweepSoon = false;
 let lastSweep = Date.now();
+let lastTail = Date.now();
 async function sweepNumbers(why) {
   lastSweep = Date.now();
   sweepSoon = false;
@@ -917,7 +918,14 @@ async function chatLoop() {
       log(`${missing} message(s) scrolled past before they were read – fetching them`);
       sweepSoon = true;
     }
-    if (running && (sweepSoon || Date.now() - lastSweep > 5 * 60_000)) await sweepNumbers(sweepSoon ? 'fetching missed messages' : 'every 5 min');
+    if (running && (sweepSoon || Date.now() - lastSweep > 2 * 60_000)) await sweepNumbers(sweepSoon ? 'fetching missed messages' : 'every 2 min');
+    // every ~10 s: re-read the newest few screens of the chat, so nothing typed is missed for more than seconds
+    else if (running && idPath && Date.now() - lastTail > 10_000) {
+      lastTail = Date.now();
+      const tail = await zoom.tailCheck().catch(() => []);
+      const got = tail.length ? intake(tail.filter((m) => m.id && m.idx != null), { catchup: true }) : 0;
+      if (got) log(`Quick chat re-read: ${got} message(s) the live reader hadn't caught – now logged`);
+    }
     await sleep(400);
   }
 }

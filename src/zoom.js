@@ -644,7 +644,7 @@ export class Zoom {
               const m = aria.match(/^(.+?) to (.+?), (\d{1,2}:\d{2}(?::\d{2})?\s?[AP]M), /i);
               // each message's own aria-label has its exact sender and send time – trust it over the group header
               if (m) { sender = head.sender || clean(m[1]) || sender; to = head.to || m[2].trim() || to; time = m[3]; }
-              out.push({ id: t.id || (idx != null ? `i${idx}-${k}` : ''), idx, sender, to, time, text });
+              out.push({ id: t.id || (idx != null ? `i${idx}-${k}-${text.length}-${text.slice(0, 24)}` : ''), idx, sender, to, time, text });
             });
             const s0 = out.at(-1);
             last = { sender: s0?.sender || '', to: s0?.to || '', time: s0?.time || '', idx };
@@ -861,7 +861,7 @@ export class Zoom {
   // Number safety net: scrolls through the WHOLE chat from the top, so every message Zoom has – even ones that
   // scrolled past during a busy moment – is read once. Returns every message seen.
   async sweepChat() {
-    if (this.sending) return [];
+    for (let i = 0; this.sending && i < 40; i++) await this.page.waitForTimeout(250); // wait for the message being typed
     await this.openChat();
     // the in-page reader is set up by the live read – make sure it exists (and keep what that read returns)
     const pre = (await this.root.evaluate(() => !!window.__agentExtractFull).catch(() => false)) ? [] : (await this.readChatWindows().catch(() => [])).flat();
@@ -891,6 +891,34 @@ export class Zoom {
       await this.scrollChatToBottom();
       this.sweeping = false;
     }
+  }
+
+  // Quick re-read of the newest part of the chat (the last ~6 screens, bottom-up), every few seconds –
+  // anything the live reader didn't catch (drawn and replaced too fast) is picked up within seconds.
+  async tailCheck(screens = 6) {
+    if (this.sending || this.sweeping) return [];
+    this.sweeping = true;
+    const all = [];
+    try {
+      await this.root.evaluate(() => (window.__agentHold = true));
+      for (let step = 0; step <= screens; step++) {
+        await this.root.evaluate((step) => {
+          const item = document.querySelector('[id^="chat-item-container-"], .chat-item-container, [class*="chat-item"][class*="container"]');
+          let el = item && item.parentElement;
+          while (el && !(el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+          if (!el) return;
+          el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - step * el.clientHeight * 0.8);
+        }, step);
+        await this.page.waitForTimeout(140);
+        all.push(...(await this.root.evaluate(() => (window.__agentExtractFull ? window.__agentExtractFull() : [])).catch(() => [])));
+        if (this.sending) break;
+      }
+    } finally {
+      await this.root.evaluate(() => (window.__agentHold = false)).catch(() => {});
+      await this.scrollChatToBottom();
+      this.sweeping = false;
+    }
+    return all;
   }
 
   // keep the chat scrolled to the newest message (clicking a name can scroll it up)

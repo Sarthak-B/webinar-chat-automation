@@ -33,8 +33,12 @@ const burst = (async () => { for (let i = 0; i < 400; i++) { const name = names[
 const reader = (async () => { for (let k = 0; k < (process.env.NO_LIVE ? 0 : 60); k++) { take((await Zoom.prototype.readChatWindows.call(fake)).flat()); await new Promise((r) => setTimeout(r, 400)); } })();
 await burst; await reader;
 const liveCount = got.size;
-// full-chat check fills any gap
+// quick tail re-read (every ~10 s in the agent): newest screens only
 fake.sending = false;
+const tailIds = new Set((await Zoom.prototype.tailCheck.call(fake)).map((m) => m.id));
+const expAll = await page.evaluate(() => window.expected());
+console.log(`tail re-read covers the newest ${expAll.slice(-40).filter((e) => tailIds.has(e.id)).length}/40 messages`);
+// full-chat check fills any gap
 take(await Zoom.prototype.sweepChat.call(fake));
 const exp = await page.evaluate(() => window.expected());
 const wrong = exp.filter((e) => !got.has(e.id) || got.get(e.id).sender !== e.name || got.get(e.id).time !== e.time);
