@@ -431,6 +431,15 @@ async function senderLoop() {
         job.notBefore = Date.now() + 5000;
         queue.push(job);
         log(`"to:" wasn't Everyone – holding "${job.text.slice(0, 40)}…" and retrying`);
+      } else if (!/sent privately/i.test(e.message) && (job.tries || 0) < 3) {
+        // NOTHING is dropped on a hiccup (chat box not found for a moment, Zoom busy, person briefly not in the
+        // "to" list…): reopen the chat and try again – after 8 s, 25 s and 60 s – before giving up
+        job.tries = (job.tries || 0) + 1;
+        job.notBefore = Date.now() + [8, 25, 60][job.tries - 1] * 1000;
+        job.at = Math.max(job.at || 0, Date.now() - 10 * 60_000); // a retry never counts as "too late" for the first 10 min
+        queue.push(job);
+        log(`send failed (${job.kind} → ${job.to || 'Everyone'}): ${e.message} – retry ${job.tries}/3 in ${[8, 25, 60][job.tries - 1]} s`);
+        await zoom.openChat().catch(() => {});
       } else {
         log(`send failed (${job.kind} → ${job.to || 'Everyone'}): ${e.message}`);
         record('FAILED', job.to, job.text, job.said || '', e.message);
@@ -440,6 +449,27 @@ async function senderLoop() {
     }
     lastSend = Date.now();
   }
+}
+
+// AI was down for a question → one more try, else a holding reply so the attendee is never left unanswered.
+async function retryAfterAiFail(sender, text, lang, askNow, ctx) {
+  if (!running) return;
+  if (lastReplyTo.has(sender) && Date.now() - lastReplyTo.get(sender) < 60_000) return; // answered meanwhile (e.g. by the team)
+  const d = await aiSlot(() => brain.decide({ text, hasNumber: hasNumber.has(sender), askNow, ...ctx() })).catch(() => ({}));
+  if (d && (d.action === 'reply' || d.action === 'escalate') && d.reply) {
+    enqueue({ prio: 2, text: d.reply, to: sender, kind: 'REPLY', said: text, note: `${lang} · after AI retry`, qa: { name: sender, lang, question: text, status: 'Answered' } });
+    lastReplyTo.set(sender, Date.now());
+    log(`AI retry worked for ${sender}`);
+    return;
+  }
+  const n = firstName(sender);
+  const L = ['hinglish', 'hindi'].includes(lang) ? lang : 'english';
+  const help = (FALLBACK.help[L] || FALLBACK.help.english)(n);
+  const invite = !cfg.buyers && !numberLocked() && !hasNumber.has(sender) && askNow ? ' ' + (FALLBACK.ask[L] || FALLBACK.ask.english)('') : '';
+  enqueue({ prio: 2, text: help + invite, to: sender, kind: 'REPLY', said: text, note: `${lang} · holding reply – AI was down, team follows up` });
+  if (invite) noteAsk(sender);
+  lastReplyTo.set(sender, Date.now());
+  log(`AI still down – sent a holding reply to ${sender}`);
 }
 
 // ---------- Timed chats from the sheet ----------
@@ -717,9 +747,12 @@ async function handle(sender, text) {
     history.question();
     // nothing sendable (AI down, or its reply was only a promise) → alert so a person replies
     const aiFailed = /^AI error/i.test(d.reason || '');
-    record(aiFailed ? 'AI FAILED' : 'NEEDS TEAM', sender, '', text, aiFailed ? `AI did not answer – reply manually · ${String(d.reason).slice(0, 160)}` : d.reason || '');
+    record(aiFailed ? 'AI FAILED' : 'NEEDS TEAM', sender, '', text, aiFailed ? `AI did not answer – retrying in 45 s, then a holding reply · ${String(d.reason).slice(0, 160)}` : d.reason || '');
     log(`${aiFailed ? 'AI FAILED' : 'NEEDS TEAM'}: ${sender}: ${text}`);
     history.qaRow({ question: text });
+    // No question is left without an answer: AI down/busy → ask it once more in 45 s; still nothing → a short
+    // holding reply (and the dashboard alert above stays, so the team can follow up properly).
+    if (aiFailed) setTimeout(() => retryAfterAiFail(sender, text, lang, askNow, ctx).catch((e) => log('AI retry failed:', e.message)), 45_000);
   } else if (d.safe_to_ask !== false && !phone && cfg.numberNudges && !cfg.buyers) {
     await aiSlot(() => askForNumber(sender, text, 'chatting, no number yet'));
   }
