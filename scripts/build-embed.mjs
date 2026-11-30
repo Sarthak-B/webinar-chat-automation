@@ -35,8 +35,18 @@ const embed = `<!-- Webinar Autopilot dashboard - paste this whole block into a 
   var f = document.createElement('iframe');
   f.title = 'Webinar Autopilot';
   f.setAttribute('allow', 'clipboard-read; clipboard-write');
-  f.srcdoc = ${payload};
-  root.appendChild(f);
+  /* Always run the LATEST dashboard from GitHub, so changes go live without re-pasting this block.
+     The copy below is only a fallback if GitHub can't be reached within 5 seconds. */
+  var fallback = ${payload};
+  var done = false;
+  function show(html) { if (done) { return; } done = true; f.srcdoc = html; root.appendChild(f); }
+  var timer = setTimeout(function () { show(fallback); }, 5000);
+  try {
+    fetch('https://raw.githubusercontent.com/Sarthak-B/webinar-chat-automation/main/dashboard/index.html?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
+      .then(function (html) { clearTimeout(timer); show(html.indexOf('</ht' + 'ml>') > -1 && html.indexOf('Webinar Autopilot') > -1 ? html : fallback); })
+      .catch(function () { clearTimeout(timer); show(fallback); });
+  } catch (e) { clearTimeout(timer); show(fallback); }
   /* keep the page itself out of search results */
   var m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex,nofollow'; document.head.appendChild(m);
   document.title = 'Webinar Autopilot | FlexiFunnels';
