@@ -13,6 +13,9 @@ const clock = (d = new Date()) => d.toLocaleTimeString('en-IN', { hour12: true, 
 const log = (...a) => console.log(`[${clock()}]`, ...a);
 const startedAt = Date.now();
 const startPlan = { at: 0, until: 0 }; // when the agent itself starts the webinar (see below)
+// Waiting-room notes also go to the Agent Log (kind WAITING), so the dashboard shows "waiting for the webinar"
+// instead of "in the webinar" until the agent is really inside.
+function waitNote(m) { log(m); try { record(/^Started the webinar itself/.test(m) ? 'WEBINAR STARTED' : 'WAITING', '', '', '', m); } catch { /* record defined later – fine */ } }
 const mask = (e) => String(e || '').replace(/^(.{2}).*(@.*)$/, '$1***$2') || 'unknown account';
 
 
@@ -282,10 +285,9 @@ async function joinWithRetry() {
   if (startPlan.at) log(`The agent starts the webinar itself at ${clock(new Date(startPlan.at))} (${cfg.startWebinarBeforeMin} min before the first chat) unless the team has started it already`);
   for (let i = 1; Date.now() < deadline; i++) {
     try {
-      const how = await zoom.join(cfg.joinUrl, { panelistUrl: cfg.panelistUrl, directUrl: cfg.directUrl, deadline, onWait: (m) => log(m), startAt: startPlan.at, startUntil: startPlan.until });
+      const how = await zoom.join(cfg.joinUrl, { panelistUrl: cfg.panelistUrl, directUrl: cfg.directUrl, deadline, onWait: waitNote, startAt: startPlan.at, startUntil: startPlan.until });
       const role = await zoom.role().catch(() => 'unknown');
       log(`Joined the webinar via ${how} as ${role}`);
-      if (zoom.startedByAgent) record('WEBINAR STARTED', '', '', '', `the agent started the webinar itself at ${clock(new Date())}`);
       record('JOINED', '', '', '', `via ${how} · role: ${role}`);
       const probe = await zoom.readChat().catch(() => []);
       log(`Chat check: ${probe.length} message(s) visible · ${await zoom.diagnose('after-join').catch((e) => 'diag failed ' + e.message)}`);
@@ -1085,7 +1087,7 @@ async function watchdog() {
   const deadline = Date.now() + 10 * 60_000;
   for (let i = 1; Date.now() < deadline && running; i++) {
     try {
-      const how = await zoom.join(cfg.joinUrl, { panelistUrl: cfg.panelistUrl, directUrl: cfg.directUrl, deadline, onWait: (m) => log(m) });
+      const how = await zoom.join(cfg.joinUrl, { panelistUrl: cfg.panelistUrl, directUrl: cfg.directUrl, deadline, onWait: waitNote });
       const role = await zoom.role().catch(() => 'unknown');
       log(`Rejoined via ${how} as ${role}`);
       record('JOINED', '', '', '', `rejoined via ${how} · role: ${role}`);
