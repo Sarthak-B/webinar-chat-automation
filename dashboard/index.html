@@ -383,7 +383,8 @@ input[readonly]{opacity:.7;cursor:default}
 .composer .btn:disabled{opacity:.5}
 .composer{flex-wrap:wrap}
 .learn{flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:0 6px;cursor:pointer}
-.learn input{accent-color:var(--acid);width:15px;height:15px}
+.learn input{accent-color:var(--acid);width:15px;height:15px;flex:0 0 15px;min-width:0;padding:0;margin:0;border:0;background:none;box-shadow:none}
+.learn{justify-content:flex-start}
 .learn small{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .rv{font:600 9.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:3px 6px;border-radius:99px;background:rgba(124,200,255,.14);color:var(--sky);margin-left:6px;vertical-align:middle}.rv.team{background:rgba(245,184,75,.15);color:var(--amber)}
 .sys.review{border-color:rgba(124,200,255,.35);color:var(--sky)}
@@ -1336,7 +1337,7 @@ const Demo = (() => {
   const asks = [
     ['REPLY', 'price kya hai?', 'Ji, aaj ka offer $447 hai (₹36,999 incl. GST) – link: https://sb.flexifunnels.com/get?id=19029. Kripya apna contact number share kijiye, humari team aapko guide karegi.'],
     ['REPLY', 'Is EMI available?', 'Yes {n}, EMI starts at under ₹1,800/month on the same link. Please share your contact number and our team will help you with the plan.'],
-    ['REPLY', 'recording milegi?', 'Ji {n}, humari team aapke number par recording bhejwa degi. Kripya apna WhatsApp number yahan share kijiye.'],
+    ['REPLY', 'recording milegi?', '{n}, the recording will be provided tomorrow. If you need it urgently or today, please drop your number here and our senior mentor team will personally send you the recording after the session.'],
     ['NUMBER', '98XXXXX421', '{n}, your number has been shared with our senior mentors. They will get in touch with you shortly.'],
     ['REPLY', 'क्या नौकरी के साथ ये कर सकते हैं?', 'जी हाँ {n}, रोज़ 60 मिनट काफ़ी हैं – कई लोगों ने जॉब के साथ ही शुरुआत की है। कृपया अपना नंबर शेयर करें, हमारी टीम आपको प्लान समझा देगी।'],
     ['NEEDS TEAM', 'I paid yesterday but did not get login details', 'We\'re sorry for the trouble, {n}. Our team will check your login right away – please share your contact number so they can call you.'],
@@ -1602,11 +1603,12 @@ async function loadRuns() {
       S.runs = d.workflow_runs;
     }
     setPill('#pillGh', 'ok', 'GitHub connected');
+    S.ghOk = true;
     S.active = S.runs.find((r) => ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(r.status)) || null;
     if (S.active && !isDemo()) S.jobs = (await gh(`${repo()}/actions/runs/${S.active.id}/jobs`)).jobs;
     else if (S.active) S.jobs = [{ steps: ['Set up job', 'Run actions/checkout@v4', 'Run actions/setup-node@v4', 'Run npm ci', 'Install Chromium', 'Restore Zoom session', 'Run agent', 'Save refreshed Zoom session', 'Wipe session file'].map((name, i) => ({ name, status: i < 6 ? 'completed' : i === 6 ? 'in_progress' : 'queued', conclusion: i < 6 ? 'success' : null, started_at: new Date(Date.now() - (30 - i * 2) * 60e3).toISOString() })) }];
     else S.jobs = null;
-  } catch (e) { setPill('#pillGh', 'bad', e.message); }
+  } catch (e) { S.ghOk = false; setPill('#pillGh', 'bad', e.message); }
   renderOrb(); renderSteps(); renderHistory(); renderLaunch();
 }
 function runTitle(r) { return r.display_title || r.name || 'Run'; }
@@ -1617,6 +1619,8 @@ function renderOrb() {
   // Show a run that just failed (last 30 min) instead of silently going back to Idle
   const last = !r && S.runs[0];
   const recentFail = last && last.status === 'completed' && ['failure', 'timed_out', 'startup_failure'].includes(last.conclusion) && Date.now() - new Date(last.updated_at) < 30 * 60e3;
+  const recentStop = last && last.status === 'completed' && last.conclusion === 'cancelled' && Date.now() - new Date(last.updated_at) < 30 * 60e3;
+  if (recentStop) { title = 'Stopped'; sub = `${runTitle(last).replace(/^Webinar agent · /, '')} · stopped at ${fmtTime(new Date(last.updated_at))}`; }
   if (recentFail) { state = 'failed'; title = 'Last run failed'; sub = `${runTitle(last).replace(/^Webinar agent · /, '')} · ${fmtTime(new Date(last.updated_at))} – open the run to see why`; }
   // GitHub not reachable from the dashboard? The sheet still shows a run in progress (START without STOP).
   const sess = !r && !isDemo() ? sessionInfo() : null;
@@ -1690,7 +1694,7 @@ const DemoHistory = (() => {
     ['Is EMI available for this?', 'Yes, EMI starts at under ₹1,800/month on the same link. Please share your contact number and our team will help you with the plan.'],
     ['क्या नौकरी के साथ ये कर सकते हैं?', 'जी हाँ, रोज़ 60 मिनट काफ़ी हैं – कई लोगों ने जॉब के साथ ही शुरुआत की है। कृपया अपना नंबर शेयर करें, हमारी टीम आपको प्लान समझा देगी।'],
     ['I paid yesterday but did not get login details', 'We\'re sorry for the trouble. Our team will check your login right away – please share your contact number so they can call you.'],
-    ['recording milegi?', 'Ji, humari team aapke number par recording bhejwa degi. Kripya apna WhatsApp number yahan share kijiye.'],
+    ['recording milegi?', 'The recording will be provided tomorrow. If you need it urgently or today, please drop your number here and our senior mentor team will personally send you the recording after the session.'],
     ['Can I connect my own domain?', 'Yes, you can connect your own domain for free, and hosting is included. Please share your number and our team will guide you through it.'],
     ['mere paas product nahi hai, kya karu?', 'Aap faceless digital product se shuru kar sakte hain – custom GPTs se ek din mein ban jata hai. Apna number share kijiye, humari team sahi model chunne mein madad karegi.'],
   ];
@@ -1905,6 +1909,13 @@ function sessionInfo() {
     if (k === 'START') { start = parseClock(r[1]); stop = null; note = r[6] || ''; }
     else if (k === 'STOP' && start) stop = parseClock(r[1]);
   });
+  // A cancelled or crashed run never writes its STOP row. When GitHub is reachable it has the final say:
+  // no run queued or running there = nothing is live, whatever the sheet says.
+  if (start && !stop && S.ghOk && !S.active && !isDemo()) {
+    const last = (S.runs || [])[0];
+    const end = last && last.updated_at ? new Date(last.updated_at) : null;
+    stop = end && end >= start ? end : new Date();
+  }
   return { start, stop, note, live: !!start && !stop };
 }
 // While an agent is live, the dashboard follows ITS tab and session start (from today's START row:
