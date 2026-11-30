@@ -12,6 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clock = (d = new Date()) => d.toLocaleTimeString('en-IN', { hour12: true, timeZone: 'Asia/Kolkata' });
 const log = (...a) => console.log(`[${clock()}]`, ...a);
 const startedAt = Date.now();
+const startPlan = { at: 0, until: 0 }; // when the agent itself starts the webinar (see below)
 const mask = (e) => String(e || '').replace(/^(.{2}).*(@.*)$/, '$1***$2') || 'unknown account';
 
 
@@ -257,6 +258,11 @@ if (loggedIn) {
 
 let triedAlt = false;
 async function joinWithRetry() {
+  // The agent STARTS the webinar itself (host account) a few minutes before the first timed chat – real runs only.
+  // Window ends 45 min after the first chat, so it can never restart a webinar that already finished.
+  const canStart = cfg.startWebinar && !cfg.dryRun && !cfg.testFromNow && !cfg.directUrl && !cfg.buyers && !cfg.panelistUrl;
+  startPlan.at = canStart ? schedule[0].at.getTime() - cfg.startWebinarBeforeMin * 60_000 : 0;
+  startPlan.until = canStart ? schedule[0].at.getTime() + 45 * 60_000 : 0;
   // A run that starts hours before its webinar (e.g. a second launch that waited in GitHub's queue until the first
   // agent finished at midnight) would sit idle all night – stop it cleanly instead.
   const early = schedule[0].at.getTime() - Date.now();
@@ -273,11 +279,13 @@ async function joinWithRetry() {
   // keep trying until 75 min after the first chat – or, when (re)started mid-webinar, until the last timed chat
   const deadline = cfg.directUrl && cfg.testFromNow ? Date.now() + 60 * 60_000 : Math.max(schedule[0].at.getTime() + cfg.joinWaitMin * 60_000, schedule.at(-1).at.getTime());
   log(`Waiting for the webinar to go live – will keep trying until ${clock(new Date(deadline))}`);
+  if (startPlan.at) log(`The agent starts the webinar itself at ${clock(new Date(startPlan.at))} (${cfg.startWebinarBeforeMin} min before the first chat) unless the team has started it already`);
   for (let i = 1; Date.now() < deadline; i++) {
     try {
-      const how = await zoom.join(cfg.joinUrl, { panelistUrl: cfg.panelistUrl, directUrl: cfg.directUrl, deadline, onWait: (m) => log(m) });
+      const how = await zoom.join(cfg.joinUrl, { panelistUrl: cfg.panelistUrl, directUrl: cfg.directUrl, deadline, onWait: (m) => log(m), startAt: startPlan.at, startUntil: startPlan.until });
       const role = await zoom.role().catch(() => 'unknown');
       log(`Joined the webinar via ${how} as ${role}`);
+      if (zoom.startedByAgent) record('WEBINAR STARTED', '', '', '', `the agent started the webinar itself at ${clock(new Date())}`);
       record('JOINED', '', '', '', `via ${how} · role: ${role}`);
       const probe = await zoom.readChat().catch(() => []);
       log(`Chat check: ${probe.length} message(s) visible · ${await zoom.diagnose('after-join').catch((e) => 'diag failed ' + e.message)}`);
@@ -1070,7 +1078,8 @@ while (running) {
     await zoom.sweepChat?.().then((list) => intake(list || [], { catchup: true })).catch(() => {}); // last read before leaving
     await shutdown('webinar ended');
   } else if (Date.now() - startedAt > cfg.maxRuntimeMin * 60_000) await shutdown('max runtime reached');
-  else if (!cfg.directUrl && Date.now() > last + cfg.endAfterLastMin * 60_000 && !queue.length && Date.now() - lastIncomingAt > cfg.quietLeaveMin * 60_000) await shutdown(`all timed chats done and nobody has typed for ${cfg.quietLeaveMin} min`);
+  // a webinar the agent started (it is the host) is never left early – it stays till Zoom says the webinar ended
+  else if (!cfg.directUrl && !zoom.startedByAgent && Date.now() > last + cfg.endAfterLastMin * 60_000 && !queue.length && Date.now() - lastIncomingAt > cfg.quietLeaveMin * 60_000) await shutdown(`all timed chats done and nobody has typed for ${cfg.quietLeaveMin} min`);
   else await watchdog();
 }
 await Promise.allSettled(workers);

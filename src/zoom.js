@@ -353,8 +353,8 @@ export class Zoom {
   //  2. otherwise → the universal link, minus the audience token, joined as the logged-in account
   //     (works when that account is an alternative host); if Zoom asks to register, fall back to the
   //     audience link and the agent logs a WARNING (attendees can't read other people's chats).
-  async join(joinUrl, { panelistUrl = '', directUrl = '', deadline, onWait } = {}) {
-    const opts = { deadline, onWait };
+  async join(joinUrl, { panelistUrl = '', directUrl = '', deadline, onWait, startAt = 0, startUntil = 0 } = {}) {
+    const opts = { deadline, onWait, startAt, startUntil };
     this.ui = null;
     this.joinCount = (this.joinCount || 0) + 1; // the chat reader starts fresh after every (re)join
     // Direct link from the dashboard: no redirect, no registration lookup, no audience token –
@@ -385,7 +385,7 @@ export class Zoom {
   }
 
   // Is Zoom offering this (host) account a "Start" button – i.e. the webinar is NOT live yet?
-  // The agent never presses it: starting the webinar is the team's job. It just waits.
+  // The agent presses it only when the run asked it to start the webinar (startAt, see enter()); otherwise it waits.
   async hostStartOffered() {
     for (const f of this.page.frames()) {
       const hit = await f
@@ -401,8 +401,30 @@ export class Zoom {
     return false;
   }
 
+  // Presses Zoom's Start / Start Webinar button (and a "Start" confirm). Returns the label it pressed, or ''.
+  async pressStart() {
+    for (const f of this.page.frames()) {
+      const label = await f
+        .evaluate(() => {
+          const re = /^(start|start (this )?(webinar|meeting)|start webinar now)$/i;
+          const b = [...document.querySelectorAll('button, [role="button"], a')].find((x) => {
+            const t = (x.innerText || x.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+            return x.offsetParent && re.test(t);
+          });
+          if (!b) return '';
+          b.click();
+          return (b.innerText || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+        })
+        .catch(() => '');
+      if (label) return label;
+    }
+    return '';
+  }
+
   // Waits (idle) until the webinar is live, then goes in. deadline = when to give up (ms timestamp).
-  async enter(zoomUrl, { failOnRegistration = false, deadline = Date.now() + 10 * 60_000, onWait = () => {} } = {}) {
+  // startAt / startUntil (ms): from startAt the agent STARTS the webinar itself (it is logged in as the host account);
+  // after startUntil it never presses Start again (so it can't restart a webinar that has already finished).
+  async enter(zoomUrl, { failOnRegistration = false, deadline = Date.now() + 10 * 60_000, onWait = () => {}, startAt = 0, startUntil = 0 } = {}) {
     const page = this.page;
     zoomUrl = toWebClientUrl(zoomUrl);
     await page.goto(zoomUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -420,14 +442,27 @@ export class Zoom {
     let lastReload = Date.now();
     let lastNote = 0;
     for (let i = 0; ; i++) {
-      // never step into a webinar that isn't live: if Zoom offers "Start", wait and check again
+      // Zoom offers this host account "Start" = the webinar isn't live yet.
       if (await this.hostStartOffered()) {
+        const mayStart = startAt && Date.now() >= startAt && Date.now() <= (startUntil || Infinity);
+        if (mayStart && Date.now() - (this.lastStartPress || 0) > 20_000) {
+          this.lastStartPress = Date.now();
+          const pressed = await this.pressStart();
+          if (pressed) {
+            this.startedByAgent = true;
+            onWait(`Started the webinar itself (pressed "${pressed}")`);
+            await page.waitForTimeout(4000);
+            continue;
+          }
+        }
         if (Date.now() - lastNote > 5 * 60_000) {
           lastNote = Date.now();
-          onWait('Webinar not started yet – waiting for the team to start it (the agent never starts it)');
+          onWait(startAt && Date.now() < startAt
+            ? `Webinar not started yet – the agent starts it at ${new Date(startAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' })} (or joins as soon as the team starts it)`
+            : 'Webinar not started yet – waiting for the team to start it');
         }
         if (Date.now() > deadline) throw new Error('webinar was never started');
-        if (Date.now() - lastReload > 30_000) {
+        if (Date.now() - lastReload > 30_000 && Date.now() - (this.lastStartPress || 0) > 60_000) {
           lastReload = Date.now();
           await page.goto(zoomUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
         }
@@ -457,6 +492,16 @@ export class Zoom {
       await page.waitForTimeout(5000);
     }
     await page.waitForTimeout(3000);
+    // Started by the agent but Zoom opened a practice session → press "Start Webinar" so attendees get in
+    if (this.startedByAgent && startAt && Date.now() <= (startUntil || Infinity)) {
+      for (let k = 0; k < 6; k++) {
+        if (await this.hostStartOffered()) {
+          const pressed = await this.pressStart();
+          if (pressed) { onWait(`Practice session → pressed "${pressed}" so attendees get in`); await page.waitForTimeout(4000); continue; }
+        }
+        await page.waitForTimeout(3000);
+      }
+    }
     const audio = await first(this.root, SEL.audioDialogClose);
     if (audio) await audio.click().catch(() => {});
     for (const ok of ['button:has-text("OK")', 'button:has-text("Got it")']) {

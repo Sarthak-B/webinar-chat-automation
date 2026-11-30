@@ -147,6 +147,11 @@ export function loadConfig() {
     objectionThreshold: num('OBJECTION_THRESHOLD', 3), // distinct people within 5 min
     objectionCooldownMin: num('OBJECTION_COOLDOWN_MIN', 15),
     endAfterLastMin: num('END_AFTER_LAST_MIN', 10),
+    // The agent starts the webinar itself (as the host account) this many minutes before the first timed chat –
+    // 7:10 PM for a 7:15 PM first chat. Only for real timed/full runs (never dry runs, tests or direct links).
+    // If the team already started it, the agent just joins. START_WEBINAR=no turns it off.
+    startWebinar: !/^(0|no|false|off)$/i.test(env('START_WEBINAR', 'yes')),
+    startWebinarBeforeMin: num('START_WEBINAR_BEFORE_MIN', 5),
     quietLeaveMin: num('QUIET_LEAVE_MIN', 30), // backup only: if Zoom's "webinar ended" can't be seen, leave after the last timed chat once the chat is this quiet
     maxRuntimeMin: num('MAX_RUNTIME_MIN', 340), // stay under GitHub's 6h job limit
   };

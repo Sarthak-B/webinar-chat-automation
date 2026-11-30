@@ -918,7 +918,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
     <div class="wrap">
       <div class="shead">
         <div><span class="label"><b>02</b> / Launch sequence</span><h2 data-split>Pick the webinar. <em class="it">Then hands off.</em></h2></div>
-        <p data-reveal>Choose the webinar, then the tab (or the day) it should read, so it only posts what you pick. Start it any time up to 3 hours before: it watches from 15 minutes before the first chat and joins the moment the team starts the webinar, then stays till the webinar ends.</p>
+        <p data-reveal>Choose the webinar, then the tab (or the day) it should read, so it only posts what you pick. Start it any time up to 3 hours before: it watches from 15 minutes before the first chat and starts the webinar itself 5 minutes before the first chat (or joins if the team already started it), then stays till the webinar ends.</p>
       </div>
       <div class="launch">
         <div>
@@ -1525,7 +1525,7 @@ function renderLaunch() {
       const tooEarly = w.first - now > 3 * 3600e3;
       label = tooEarly ? 'Too early to launch' : 'Launch now'; disabled = disabled || tooEarly; winLabel = 'First chat at';
       winText = `${fmtTime(new Date(w.first))}<small>in ${countdown(w.first - now)}</small>`; pct = 100 - Math.min(100, ((w.first - now) / (3 * 3600e3)) * 100);
-      note = tooEarly ? 'Launch by hand within 3 hours of the first chat – or save an auto launch below so it starts by itself.' : 'Starts the agent now: it watches from 15 minutes before the first chat and joins the moment the team starts the webinar, then stays till the webinar ends. It never starts a second agent.';
+      note = tooEarly ? 'Launch by hand within 3 hours of the first chat – or save an auto launch below so it starts by itself.' : 'Starts the agent now: it watches from 15 minutes before the first chat and starts the webinar itself 5 minutes before the first chat (or joins if the team already started it), then stays till the webinar ends. It never starts a second agent.';
     } else if (now < w.last) {
       winLabel = now < w.first ? 'Window open · first chat in' : 'Webinar in progress · ends'; pct = 100;
       winText = now < w.first ? `${countdown(w.first - now)}<small>at ${fmtTime(new Date(w.first))}</small>` : `${fmtTime(new Date(w.last))}<small>${countdown(w.last - now)} left</small>`;
@@ -2854,7 +2854,7 @@ async function saveAuto(on) {
   if (on && !S.tab) return toast('Pick a tab first', true);
   const start = to12($('#autoTime').value || '19:00');
   if (on) {
-    const ok = await confirmBox(`Auto launch ${daysText(AutoL.slots.find((x) => x.slot === slot), slot)} at ${start}?`, `"${S.tab.name}" · session ${to12(S.sessionStart || hhmm(S.tabStart) || '19:30')} (first chat ${S.schedule[0] ? fmtTime(S.schedule[0].at) : '-'}) · ${modeName[S.mode]} · Zoom ${acctUsed()}@. The sheet starts the agent at ${start} by itself; it joins the moment the team starts the webinar and stays till it ends. Launching by hand still works any time – it never starts a second agent.`, 'Save auto launch');
+    const ok = await confirmBox(`Auto launch ${daysText(AutoL.slots.find((x) => x.slot === slot), slot)} at ${start}?`, `"${S.tab.name}" · session ${to12(S.sessionStart || hhmm(S.tabStart) || '19:30')} (first chat ${S.schedule[0] ? fmtTime(S.schedule[0].at) : '-'}) · ${modeName[S.mode]} · Zoom ${acctUsed()}@. The sheet starts the agent at ${start} by itself; it starts the webinar itself 5 minutes before the first chat (or joins if the team already started it) and stays till it ends. Launching by hand still works any time – it never starts a second agent.`, 'Save auto launch');
     if (!ok) return;
   }
   const b = on ? $('#autoSave') : $('#autoOff'); b.disabled = true;
