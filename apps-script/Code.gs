@@ -253,8 +253,8 @@ function learnAnswer(book, question, answer, to) {
 const AUTO_TAB = 'Auto Schedule';
 const AUTO_HEADER = ['Slot', 'When', 'Tab to read', 'Mode (dry / timed / full)', 'On (yes / no)', 'Start agent at', 'Zoom account', 'Saved', 'Session starts at'];
 const AUTO_DEFAULTS = {
-  evening: ['evening', 'Every day · 7:30 PM webinar', 'Variant 4 – 7:30 PM', 'full', 'yes', '6:50 PM', 'auto', '', '7:30 PM'],
-  morning: ['morning', 'Sunday · 11 AM webinar', '', 'full', 'yes', '10:20 AM', 'auto', '', '11:00 AM'],
+  evening: ['evening', 'Tue · Wed · Thu · Sun – 7:30 PM webinar', 'Variant 4 – 7:30 PM', 'full', 'yes', '7:00 PM', 'marketing', '', '7:30 PM'],
+  morning: ['morning', 'Sun – 11 AM webinar', 'Variant 3 – 11 AM', 'full', 'yes', '10:30 AM', 'marketing', '', '11:00 AM'],
 };
 function installAutoStart() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
@@ -310,11 +310,11 @@ function autoTick() {
   const now = new Date();
   const today = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd');
   const nowMin = Number(Utilities.formatDate(now, 'Asia/Kolkata', 'H')) * 60 + Number(Utilities.formatDate(now, 'Asia/Kolkata', 'm'));
-  const sunday = Utilities.formatDate(now, 'Asia/Kolkata', 'u') === '7';
+  const dow = Number(Utilities.formatDate(now, 'Asia/Kolkata', 'u')); // 1 = Mon … 7 = Sun
   const props = PropertiesService.getScriptProperties();
   autoRows(ss).forEach(function (r) {
     if (!r.on || !r.tab) return;
-    if (r.slot === 'morning' && !sunday) return;
+    if (!runsToday(r, dow)) return;
     const at = clockMin(r.start);
     if (at < 0 || nowMin < at || nowMin > at + 30) return;
     const doneKey = 'AUTO_DONE_' + r.slot;
@@ -322,6 +322,16 @@ function autoTick() {
     if (autoStart(r)) props.setProperty(doneKey, today); // once per slot per day (also when someone launched by hand); a failed start retries in 5 min
   });
 }
+// Which days a slot runs: day names in its "When" column (e.g. "Tue · Wed · Thu · Sun – 7:30 PM webinar").
+// No day names → every day ("morning" alone defaults to Sundays).
+function slotDays(r) {
+  const names = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 7 };
+  const found = [];
+  String(r.when || '').toLowerCase().replace(/\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*/g, function (_, d) { if (found.indexOf(names[d]) < 0) found.push(names[d]); return _; });
+  if (found.length) return found;
+  return r.slot === 'morning' ? [7] : [1, 2, 3, 4, 5, 6, 7];
+}
+function runsToday(r, dow) { return slotDays(r).indexOf(dow) >= 0; }
 function autoStart(r) {
   // never two agents at once: skip if a webinar run is already queued or running (e.g. launched by hand)
   for (const status of ['in_progress', 'queued']) {
@@ -339,7 +349,7 @@ function autoStart(r) {
 // Dashboard: read / save the auto-launch settings
 function autoGet(ss) {
   const timers = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'autoTick'; });
-  return { ok: true, timers: timers, slots: autoRows(ss).map(function (r) { delete r.row; return r; }) };
+  return { ok: true, timers: timers, slots: autoRows(ss).map(function (r) { r.days = slotDays(r); delete r.row; return r; }) };
 }
 function autoSave(ss, p) {
   const slot = String(p.slot || '').trim().toLowerCase();

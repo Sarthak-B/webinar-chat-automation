@@ -979,8 +979,8 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
             <div class="ah"><span class="label">Auto launch</span><span class="ast" id="autoSt">Checking…</span></div>
             <div class="cur" id="autoCur">Loading the saved auto launch…</div>
             <div class="row">
-              <select id="autoSlot" aria-label="Which webinar slot"><option value="evening">Daily 7:30 PM</option><option value="morning">Sun 11 AM</option></select>
-              <input id="autoTime" type="time" aria-label="Start the agent at" value="18:50">
+              <select id="autoSlot" aria-label="Which webinar slot"><option value="evening">7:30 PM slot</option><option value="morning">Sun 11 AM</option></select>
+              <input id="autoTime" type="time" aria-label="Start the agent at" value="19:00">
             </div>
             <div class="acts2"><button class="btn ghost" id="autoSave" type="button">Save as auto launch</button><button class="btn ghost sm" id="autoOff" type="button" hidden>Turn off</button></div>
             <div class="why" id="autoWhy">Pick the webinar, tab, mode and Zoom account above, choose when the agent should start, then save. The sheet starts it by itself at that time every day – no device needs to stay open. "Launch" above starts it right now instead.</div>
@@ -2551,8 +2551,8 @@ function learnAnswer(book, question, answer, to) {
 const AUTO_TAB = 'Auto Schedule';
 const AUTO_HEADER = ['Slot', 'When', 'Tab to read', 'Mode (dry / timed / full)', 'On (yes / no)', 'Start agent at', 'Zoom account', 'Saved', 'Session starts at'];
 const AUTO_DEFAULTS = {
-  evening: ['evening', 'Every day · 7:30 PM webinar', 'Variant 4 – 7:30 PM', 'full', 'yes', '6:50 PM', 'auto', '', '7:30 PM'],
-  morning: ['morning', 'Sunday · 11 AM webinar', '', 'full', 'yes', '10:20 AM', 'auto', '', '11:00 AM'],
+  evening: ['evening', 'Tue · Wed · Thu · Sun – 7:30 PM webinar', 'Variant 4 – 7:30 PM', 'full', 'yes', '7:00 PM', 'marketing', '', '7:30 PM'],
+  morning: ['morning', 'Sun – 11 AM webinar', 'Variant 3 – 11 AM', 'full', 'yes', '10:30 AM', 'marketing', '', '11:00 AM'],
 };
 function installAutoStart() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
@@ -2608,11 +2608,11 @@ function autoTick() {
   const now = new Date();
   const today = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd');
   const nowMin = Number(Utilities.formatDate(now, 'Asia/Kolkata', 'H')) * 60 + Number(Utilities.formatDate(now, 'Asia/Kolkata', 'm'));
-  const sunday = Utilities.formatDate(now, 'Asia/Kolkata', 'u') === '7';
+  const dow = Number(Utilities.formatDate(now, 'Asia/Kolkata', 'u')); // 1 = Mon … 7 = Sun
   const props = PropertiesService.getScriptProperties();
   autoRows(ss).forEach(function (r) {
     if (!r.on || !r.tab) return;
-    if (r.slot === 'morning' && !sunday) return;
+    if (!runsToday(r, dow)) return;
     const at = clockMin(r.start);
     if (at < 0 || nowMin < at || nowMin > at + 30) return;
     const doneKey = 'AUTO_DONE_' + r.slot;
@@ -2620,6 +2620,16 @@ function autoTick() {
     if (autoStart(r)) props.setProperty(doneKey, today); // once per slot per day (also when someone launched by hand); a failed start retries in 5 min
   });
 }
+// Which days a slot runs: day names in its "When" column (e.g. "Tue · Wed · Thu · Sun – 7:30 PM webinar").
+// No day names → every day ("morning" alone defaults to Sundays).
+function slotDays(r) {
+  const names = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 7 };
+  const found = [];
+  String(r.when || '').toLowerCase().replace(/\\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*/g, function (_, d) { if (found.indexOf(names[d]) < 0) found.push(names[d]); return _; });
+  if (found.length) return found;
+  return r.slot === 'morning' ? [7] : [1, 2, 3, 4, 5, 6, 7];
+}
+function runsToday(r, dow) { return slotDays(r).indexOf(dow) >= 0; }
 function autoStart(r) {
   // never two agents at once: skip if a webinar run is already queued or running (e.g. launched by hand)
   for (const status of ['in_progress', 'queued']) {
@@ -2637,7 +2647,7 @@ function autoStart(r) {
 // Dashboard: read / save the auto-launch settings
 function autoGet(ss) {
   const timers = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'autoTick'; });
-  return { ok: true, timers: timers, slots: autoRows(ss).map(function (r) { delete r.row; return r; }) };
+  return { ok: true, timers: timers, slots: autoRows(ss).map(function (r) { r.days = slotDays(r); delete r.row; return r; }) };
 }
 function autoSave(ss, p) {
   const slot = String(p.slot || '').trim().toLowerCase();
@@ -2803,10 +2813,19 @@ const slotFor = (tabName) => (/\b11\s*(:00\s*)?am\b/i.test(tabName || '') ? 'mor
 const to24 = (t) => { const m = String(t || '').match(/^(\d{1,2})[:.](\d{2})\s*(am|pm)?$/i); if (!m) return ''; let h = +m[1]; if (m[3]) h = (h % 12) + (/pm/i.test(m[3]) ? 12 : 0); return `${String(h).padStart(2, '0')}:${m[2]}`; };
 const to12 = (t) => { const [h, m] = String(t).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; };
 async function loadAuto() {
-  if (isDemo()) { AutoL.slots = [{ slot: 'evening', tab: 'Variant 4 – 7:30 PM', mode: 'full', on: true, start: '6:50 PM', account: 'auto' }]; AutoL.timers = true; AutoL.loaded = true; return renderAuto(); }
+  if (isDemo()) { AutoL.slots = [{ slot: 'evening', tab: 'Variant 4 – 7:30 PM', mode: 'full', on: true, start: '7:00 PM', account: 'marketing', days: [2, 3, 4, 7] }]; AutoL.timers = true; AutoL.loaded = true; return renderAuto(); }
   try { const r = await feed({ action: 'autoget' }); if (r.error) throw new Error(r.error); AutoL.slots = r.slots || []; AutoL.timers = !!r.timers; AutoL.err = ''; }
   catch (e) { AutoL.err = /unknown action/i.test(e.message) ? 'old' : e.message; }
   AutoL.loaded = true; renderAuto();
+}
+// "on Tue, Wed, Thu & Sun" / "every Sunday" / "every day" – from the days the Apps Script reports for the slot
+function daysText(cur, slot) {
+  const names = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const d = (cur && Array.isArray(cur.days) && cur.days.length) ? cur.days : (slot === 'morning' ? [7] : [1, 2, 3, 4, 5, 6, 7]);
+  if (d.length === 7) return 'every day';
+  if (d.length === 1) return `every ${({ 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' })[d[0]]}`;
+  const n = d.map((x) => names[x]);
+  return `on ${n.slice(0, -1).join(', ')} & ${n[n.length - 1]}`;
 }
 function renderAuto(keepInputs) {
   const box = $('#autoBox'); if (!box) return;
@@ -2824,18 +2843,18 @@ function renderAuto(keepInputs) {
   box.classList.toggle('on', on);
   $('#autoSt').textContent = on ? (AutoL.timers ? 'On' : 'Timer missing') : 'Off';
   $('#autoCur').innerHTML = on
-    ? `<b>${esc(cur.tab)}</b> · ${esc(modeName[cur.mode] || cur.mode)} · Zoom ${esc(cur.account === 'auto' ? 'marketing@' : cur.account + '@')}<small>Session ${esc(cur.session || (slot === 'morning' ? '11:00 AM' : '7:30 PM'))} · agent starts at ${esc(cur.start)} ${slot === 'morning' ? 'every Sunday' : 'every day'}${AutoL.timers ? '' : ' – but the timer isn\'t installed: run installAutoStart once in the Apps Script'}${cur.saved ? ` · saved ${esc(cur.saved)}` : ''}</small>`
+    ? `<b>${esc(cur.tab)}</b> · ${esc(modeName[cur.mode] || cur.mode)} · Zoom ${esc(cur.account === 'auto' ? 'marketing@' : cur.account + '@')}<small>Session ${esc(cur.session || (slot === 'morning' ? '11:00 AM' : '7:30 PM'))} · agent starts at ${esc(cur.start)} ${daysText(cur, slot)}${AutoL.timers ? '' : ' – but the timer isn\'t installed: run installAutoStart once in the Apps Script'}${cur.saved ? ` · saved ${esc(cur.saved)}` : ''}</small>`
     : `Off – nothing starts by itself for this slot.${cur && cur.tab ? `<small>Last saved: ${esc(cur.tab)} · ${esc(cur.start)}</small>` : ''}`;
   $('#autoOff').hidden = !on;
   $('#autoSave').textContent = on ? 'Save changes' : 'Save as auto launch';
-  if (!keepInputs) $('#autoTime').value = (cur && to24(cur.start)) || (slot === 'morning' ? '10:20' : '18:50'); // defaults: 6:50 PM / 10:20 AM
+  if (!keepInputs) $('#autoTime').value = (cur && to24(cur.start)) || (slot === 'morning' ? '10:30' : '19:00'); // defaults: 7:00 PM / 10:30 AM
 }
 async function saveAuto(on) {
   const slot = $('#autoSlot').value;
   if (on && !S.tab) return toast('Pick a tab first', true);
-  const start = to12($('#autoTime').value || '18:50');
+  const start = to12($('#autoTime').value || '19:00');
   if (on) {
-    const ok = await confirmBox(`Auto launch ${slot === 'morning' ? 'every Sunday' : 'every day'} at ${start}?`, `"${S.tab.name}" · session ${to12(S.sessionStart || hhmm(S.tabStart) || '19:30')} (first chat ${S.schedule[0] ? fmtTime(S.schedule[0].at) : '-'}) · ${modeName[S.mode]} · Zoom ${acctUsed()}@. The sheet starts the agent at ${start} by itself; it joins the moment the team starts the webinar and stays till it ends. Launching by hand still works any time – it never starts a second agent.`, 'Save auto launch');
+    const ok = await confirmBox(`Auto launch ${daysText(AutoL.slots.find((x) => x.slot === slot), slot)} at ${start}?`, `"${S.tab.name}" · session ${to12(S.sessionStart || hhmm(S.tabStart) || '19:30')} (first chat ${S.schedule[0] ? fmtTime(S.schedule[0].at) : '-'}) · ${modeName[S.mode]} · Zoom ${acctUsed()}@. The sheet starts the agent at ${start} by itself; it joins the moment the team starts the webinar and stays till it ends. Launching by hand still works any time – it never starts a second agent.`, 'Save auto launch');
     if (!ok) return;
   }
   const b = on ? $('#autoSave') : $('#autoOff'); b.disabled = true;
