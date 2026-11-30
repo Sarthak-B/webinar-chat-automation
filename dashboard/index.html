@@ -1052,7 +1052,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
         <div>
           <div class="card" data-reveal style="margin-bottom:16px">
             <div class="card-h nums-h"><h3>Numbers today <span class="ncount" id="numCount">0</span></h3><div class="nums-actions"><button class="btn acid sm copynew" id="copyNew" type="button" title="Copy only the numbers you haven't copied yet" disabled>Copy new <b id="newCount">0</b></button><button class="btn ghost sm" id="copyNumbers" title="Copy every number today">Copy all</button><button class="btn ghost sm" id="soundBtn" type="button"></button><button class="btn ghost sm danger" id="clearNumbers" title="Delete all saved numbers">Clear</button></div></div>
-            <div class="fmt-hint">Copies as: Name - Number - Time · tap a name, number or time to copy just that</div>
+            <div class="fmt-hint">Copies as: Name ↵ Number ↵ Time (one per line, ready for WhatsApp) · tap a name, number or time to copy just that</div>
             <div class="side-list" id="numbersList"><div class="empty">No numbers yet.</div></div>
           </div>
           <div class="card" data-reveal>
@@ -2070,7 +2070,7 @@ function ringForNew(nums) {
   if (!ringPrimed) { ringPrimed = true; return; } // numbers already there when the page opened don't ring
   if (!fresh.length) return;
   chime();
-  fresh.forEach((c) => toast(`📞 New number: ${contactLine(c)}`));
+  fresh.forEach((c) => toast(`📞 New number: ${contactShort(c)}`));
   try { if (soundOn() && 'Notification' in window && Notification.permission === 'granted') fresh.forEach((c) => new Notification('New number', { body: contact(c.name, c.num), silent: true })); } catch {}
   const t = document.title; document.title = `(${fresh.length}) New number`; setTimeout(() => { document.title = t; }, 8000);
 }
@@ -2082,7 +2082,9 @@ function renderSoundBtn() {
 // ---------- conversations ----------
 const contact = (name, num) => `${String(name).trim()} - ${String(num).trim()}`;
 const niceTime = (t) => String(t || '').replace(/^(\d{1,2}:\d\d):\d\d/, '$1').replace(/\s+/g, ' ').trim();
-const contactLine = (c) => `${String(c.name).trim()} - ${String(c.num).trim()} - ${niceTime(c.time)}`;
+// WhatsApp-friendly: name, number and time each on their own line (several contacts = a blank line between them)
+const contactLine = (c) => `${String(c.name).trim()}\n${String(c.num).trim()}\n${niceTime(c.time)}`;
+const contactShort = (c) => `${String(c.name).trim()} · ${String(c.num).trim()} · ${niceTime(c.time)}`; // one line, for toasts
 // numbers already copied on this device today (so "Copy new" only copies what came in since)
 const copiedKey = () => `autopilot.copied.${S.webinar}.${todayStr()}`;
 const copiedSet = () => new Set(store.get(copiedKey(), []));
@@ -3011,20 +3013,20 @@ document.addEventListener('click', (e) => { const c = e.target.closest('[data-co
 $('#copyNumbers').addEventListener('click', () => {
   const list = contactsToday();
   if (!list.length) return toast('No numbers yet', true);
-  copyText(list.map(contactLine).join('\n'), `${list.length} number${list.length > 1 ? 's' : ''} copied as Name - Number - Time`);
+  copyText(list.map(contactLine).join('\n\n'), `${list.length} number${list.length > 1 ? 's' : ''} copied – name, number and time on separate lines`);
   markCopied(list.map((c) => c.key)); renderFeed();
 });
 $('#copyNew').addEventListener('click', () => {
   const copied = copiedSet();
   const list = contactsToday().filter((c) => !copied.has(c.key));
   if (!list.length) return toast('No new numbers since your last copy', true);
-  copyText(list.map(contactLine).join('\n'), `${list.length} new number${list.length > 1 ? 's' : ''} copied`);
+  copyText(list.map(contactLine).join('\n\n'), `${list.length} new number${list.length > 1 ? 's' : ''} copied`);
   markCopied(list.map((c) => c.key)); renderFeed();
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-copy-row]'); if (!b) return;
   const c = contactsToday().find((x) => x.key === b.dataset.copyRow); if (!c) return;
-  copyText(contactLine(c), `Copied: ${contactLine(c)}`); markCopied([c.key]); renderFeed();
+  copyText(contactLine(c), `Copied: ${contactShort(c)}`); markCopied([c.key]); renderFeed();
 });
 $('#convSearch').addEventListener('input', (e) => { S.csearch = e.target.value.trim().toLowerCase(); renderConversations(); });
 $('#cfilters').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $$('#cfilters button').forEach((x) => x.classList.toggle('on', x === b)); S.cfilter = b.dataset.cf; renderConversations(); });
