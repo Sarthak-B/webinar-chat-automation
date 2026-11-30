@@ -98,6 +98,11 @@ main,header,footer{position:relative;z-index:1}
 .btn.danger{background:rgba(255,107,91,.12);color:var(--red);border:1px solid rgba(255,107,91,.35)}
 .btn.danger:hover{background:var(--red);color:#0C0E13}
 .btn:disabled{opacity:.38;pointer-events:none}
+.btn .livedot{display:none;width:9px;height:9px;border-radius:50%;background:#0C0E13;box-shadow:0 0 0 0 rgba(12,14,19,.5);animation:livepulse 1.6s infinite}
+.btn.running .livedot{display:inline-block}
+.btn.running.starting .livedot{animation-duration:.8s}
+@keyframes livepulse{0%{box-shadow:0 0 0 0 rgba(12,14,19,.45)}70%{box-shadow:0 0 0 8px rgba(12,14,19,0)}100%{box-shadow:0 0 0 0 rgba(12,14,19,0)}}
+#launchBtn.running{opacity:1;pointer-events:auto}
 .btn.sm{height:36px;padding:0 15px;font-size:13px}
 .icon-btn{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);transition:.3s var(--ease)}
 .icon-btn:hover{background:var(--panel2);transform:rotate(45deg)}
@@ -874,7 +879,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
         <h1 data-split>Run the webinar. <em class="it">Not the chat.</em></h1>
         <p class="lead" data-reveal>Pick the sheet tab and the mode, and press launch. The agent posts every timed chat on cue, replies to attendees privately, and collects numbers while you watch it here.</p>
         <div class="cta" data-reveal>
-          <a class="btn acid" href="#launch">Launch the agent <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn acid" id="heroCta" href="#launch"><i class="livedot"></i><span id="heroCtaText">Launch the agent</span> <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
           <a class="btn ghost" href="#live">See what's live</a>
         </div>
       </div>
@@ -983,7 +988,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
               <input id="autoTime" type="time" aria-label="Start the agent at" value="19:00">
             </div>
             <div class="acts2"><button class="btn ghost" id="autoSave" type="button">Save as auto launch</button><button class="btn ghost sm" id="autoOff" type="button" hidden>Turn off</button></div>
-            <div class="why" id="autoWhy">Pick the webinar, tab, mode and Zoom account above, choose when the agent should start, then save. The sheet starts it by itself at that time every day – no device needs to stay open. "Launch" above starts it right now instead.</div>
+            <div class="why" id="autoWhy">Pick the webinar, tab, mode and Zoom account above, choose when the agent should start, then save. The sheet starts it by itself at that time on the slot's days (set in the Auto Schedule tab) – no device needs to stay open. "Launch" above starts it right now instead.</div>
           </div>
         </aside>
       </div>
@@ -1541,10 +1546,21 @@ function renderLaunch() {
     if (d.ok) { disabled = false; label = 'Join now via direct link'; winLabel = 'Direct link'; winText = 'Right away<small>no launch window</small>'; pct = 100; note = 'Joins the pasted webinar as the host account as soon as GitHub starts, and stays until it ends. Timed chats still follow the tab\'s times.'; }
     else { disabled = true; note = 'Fix the direct Zoom link (or clear it) to launch.'; }
   }
-  if (busy) { disabled = true; label = 'Agent already running'; note = 'Stop the current run from the status card first.'; }
+  const starting = S.active && S.active.status === 'queued';
+  if (busy) { disabled = false; label = starting ? 'Agent is starting… · watch live' : 'Agent is running · watch live'; note = 'The agent is live in the webinar. Only one agent runs at a time – to launch a different one, stop this run from the status card first.'; }
   try { renderAuto(true); } catch { }
   btn.disabled = disabled;
-  btn.firstChild.textContent = label + ' ';
+  if (!btn.querySelector('.livedot')) btn.insertAdjacentHTML('afterbegin', '<i class="livedot"></i>');
+  const labelNode = [...btn.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()) || [...btn.childNodes].find((n) => n.nodeType === 3);
+  if (labelNode) labelNode.textContent = label + ' ';
+  btn.classList.toggle('running', !!busy); btn.classList.toggle('starting', !!(busy && starting));
+  // hero button: never says "Launch" while an agent is live
+  const hero = $('#heroCta');
+  if (hero) {
+    hero.classList.toggle('running', !!busy); hero.classList.toggle('starting', !!(busy && starting));
+    hero.setAttribute('href', busy ? '#live' : '#launch');
+    $('#heroCtaText').textContent = busy ? (starting ? 'Agent is starting… watch live' : 'Agent is running · watch live') : 'Launch the agent';
+  }
   $('#winLabel').textContent = winLabel; $('#winText').innerHTML = winText; $('#winBar').style.width = pct + '%';
   $('#launchNote').textContent = note;
 }
@@ -1804,6 +1820,7 @@ function confirmBox(title, text, yes = 'Confirm') {
   });
 }
 async function onLaunchClick(e) {
+  if ($('#launchBtn').classList.contains('running')) { document.getElementById('live')?.scrollIntoView({ behavior: 'smooth' }); return; }
   const w = launchWindow(); if (!S.tab || !w) return;
   const d = directState();
   if (d.on && !d.ok) return toast(d.msg, true);
