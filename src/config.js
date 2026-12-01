@@ -150,6 +150,7 @@ export function loadConfig() {
     // The agent starts the webinar itself (as the host account) this many minutes before the first timed chat –
     // 7:10 PM for a 7:15 PM first chat. Only for real timed/full runs (never dry runs, tests or direct links).
     // If the team already started it, the agent just joins. START_WEBINAR=no turns it off.
+    restartCount: Number(env('RESTART_COUNT', '0')) || 0, // set by the workflow's crash restart
     startWebinar: !/^(0|no|false|off)$/i.test(env('START_WEBINAR', 'yes')),
     startWebinarBeforeMin: num('START_WEBINAR_BEFORE_MIN', 5),
     quietLeaveMin: num('QUIET_LEAVE_MIN', 30), // backup only: if Zoom's "webinar ended" can't be seen, leave after the last timed chat once the chat is this quiet

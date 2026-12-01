@@ -156,7 +156,8 @@ export class Zoom {
       }
       const emailBox = await first(p, ['#email', 'input[type="email"]', 'input[name="email"]'], { timeout: 4000 });
       if (!emailBox) return { ok: false, reason: 'sign-in page did not show an email box' };
-      await emailBox.fill(email);
+      await emailBox.click().catch(() => {});
+      await emailBox.pressSequentially(email, { delay: 50 + Math.round(Math.random() * 50) }).catch(async () => { await emailBox.fill(email); });
       let pass = await first(p, ['#password', 'input[type="password"]']);
       if (!pass || !(await pass.isVisible().catch(() => false))) {
         const next = await first(p, ['button:has-text("Next")', 'button:has-text("Continue")', 'button[type="submit"]']);
@@ -165,7 +166,9 @@ export class Zoom {
         pass = await first(p, ['#password', 'input[type="password"]'], { timeout: 4000 });
       }
       if (!pass) return { ok: false, reason: 'no password box (Zoom may want a code or SSO)' };
-      await pass.fill(password);
+      await pass.click().catch(() => {});
+      await pass.pressSequentially(password, { delay: 60 + Math.round(Math.random() * 60) }).catch(async () => { await pass.fill(password); });
+      await p.waitForTimeout(1200);
       const go = await first(p, ['button:has-text("Sign In")', 'button:has-text("Sign in")', '#js_btn_login', 'button[type="submit"]']);
       if (go) await go.click().catch(() => {});
       else await pass.press('Enter');
@@ -176,6 +179,13 @@ export class Zoom {
       for (let i = 0; i < 30; i++) {
         await p.waitForTimeout(1500);
         if (!/signin|login/i.test(p.url())) break;
+        // still on the password page with no error after ~9 s / ~20 s → the click didn't register (reCAPTCHA's token
+        // was still loading) – press Sign in again, then Enter
+        if (i === 6 || i === 13) {
+          const again = await first(p, ['button:has-text("Sign In")', 'button:has-text("Sign in")', '#js_btn_login', 'button[type="submit"]']);
+          if (again && (await again.isVisible().catch(() => false))) await again.click().catch(() => {});
+          else await pass.press('Enter').catch(() => {});
+        }
         const codeBox = await first(p, ['input[autocomplete="one-time-code"]:visible', 'input[name*="code" i]:visible', 'input[id*="code" i]:visible', 'input[placeholder*="code" i]:visible']);
         const challenge = await p.locator('iframe[title*="challenge" i]:visible, iframe[src*="recaptcha/api2/bframe"]:visible, iframe[src*="hcaptcha"]:visible').count().catch(() => 0);
         const body = ((await p.locator('body').innerText().catch(() => '')) || '').slice(0, 4000);
@@ -194,6 +204,21 @@ export class Zoom {
       await p.close().catch(() => {});
     }
     return (await this.isLoggedIn()) ? { ok: true } : { ok: false, reason: 'still on the sign-in page after submitting (screenshot saved in the run\'s agent-debug files)' };
+  }
+
+  // Sign in with retries: Zoom's sign-in sometimes just doesn't go through (reCAPTCHA) – try again with a clean
+  // cookie jar after a pause. A wrong password is never retried (it would only lock the account).
+  async loginWithRetries(email, password, { tries = 3, onTry = () => {} } = {}) {
+    let r = { ok: false, reason: 'not tried' };
+    for (let i = 1; i <= tries; i++) {
+      r = await this.login(email, password);
+      if (r.ok) return { ...r, tries: i };
+      onTry(i, r.reason);
+      if (/wrong|incorrect|invalid|verification code|SSO/i.test(r.reason || '') || i === tries) break;
+      await this.context.clearCookies().catch(() => {});
+      await new Promise((res) => setTimeout(res, (15 + 15 * i) * 1000)); // 30 s, then 45 s
+    }
+    return r;
   }
 
   // Which Zoom account is signed in (masked, for the log) – '' if unknown

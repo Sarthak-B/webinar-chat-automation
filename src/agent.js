@@ -239,12 +239,12 @@ await zoom.launch();
 let loggedIn = await zoom.isLoggedIn();
 if (!loggedIn && cfg.zoomEmail && cfg.zoomPassword) {
   log(`Zoom session expired – signing in with ${cfg.zoomAccount === 'arman' ? 'ZOOM_EMAIL_FIFTEEN / ZOOM_PASSWORD_FIFTEEN' : 'ZOOM_EMAIL / ZOOM_PASSWORD'}…`);
-  const r = await zoom.login(cfg.zoomEmail, cfg.zoomPassword);
+  const r = await zoom.loginWithRetries(cfg.zoomEmail, cfg.zoomPassword, { onTry: (i, why) => log(`Sign-in attempt ${i} did not work (${why}) – trying again`) });
   loggedIn = r.ok;
   if (r.ok) {
-    log('Signed in to Zoom again – the fresh session is saved back to GitHub after this run');
-    record('LOGIN', '', '', '', 'session expired – signed in automatically');
-  } else log(`Automatic sign-in failed: ${r.reason}`);
+    log(`Signed in to Zoom again${r.tries > 1 ? ` (attempt ${r.tries})` : ''} – the fresh session is saved back to GitHub after this run`);
+    record('LOGIN', '', '', '', `session expired – signed in automatically${r.tries > 1 ? ` (attempt ${r.tries})` : ''}`);
+  } else { globalThis.__lastLoginWhy = r.reason; log(`Automatic sign-in failed: ${r.reason}`); }
 }
 // HARD RULE: each webinar uses ITS OWN Zoom account (10 Min Business = ZOOM_EMAIL, 15 Days = ZOOM_EMAIL_FIFTEEN).
 // If the saved login belongs to another account, sign out and sign in with the right one.
@@ -253,7 +253,7 @@ if (loggedIn && cfg.zoomEmail) {
   if (me && me.toLowerCase() !== cfg.zoomEmail.trim().toLowerCase()) {
     log(`Saved Zoom login is ${mask(me)}, but this run must use ${mask(cfg.zoomEmail)} – switching account…`);
     await zoom.signOut();
-    const r = cfg.zoomPassword ? await zoom.login(cfg.zoomEmail, cfg.zoomPassword) : { ok: false, reason: 'no password secret' };
+    const r = cfg.zoomPassword ? await zoom.loginWithRetries(cfg.zoomEmail, cfg.zoomPassword, { onTry: (i, why) => log(`Sign-in attempt ${i} did not work (${why}) – trying again`) }) : { ok: false, reason: 'no password secret' };
     loggedIn = r.ok;
     if (r.ok) record('LOGIN', '', '', '', `switched from ${mask(me)} to ${mask(cfg.zoomEmail)} (right account for ${cfg.webinarName})`);
     else log(`Could not sign in as ${mask(cfg.zoomEmail)}: ${r.reason}`);
@@ -267,8 +267,12 @@ if (loggedIn) {
   // reply privately. Stop with a clear message instead of sitting in the webinar doing nothing.
   const msg = 'Zoom login has expired and automatic sign-in did not work. On your Mac run: bash ~/webinar-chat-automation/scripts/refresh-session.sh, paste into the ' + ({ arman: 'ZOOM_SESSION_B64_FIFTEEN', admin: 'ZOOM_SESSION_B64_ADMIN' }[cfg.zoomAccount] || 'ZOOM_SESSION_B64') + ' secret and launch again.';
   log(`ERROR: ${msg}`);
-  record('ERROR', '', '', '', msg);
-  noRestart();
+  // a flaky sign-in gets one more chance on a fresh GitHub machine (the crash restart); a wrong password, a code
+  // request or a missing password can't be fixed by a restart
+  const lastWhy = String(globalThis.__lastLoginWhy || '');
+  const fixable = cfg.zoomPassword && !/wrong|incorrect|invalid|verification code|SSO|no password/i.test(lastWhy);
+  record('ERROR', '', '', '', fixable ? `${msg} – trying once more automatically on a fresh machine` : msg);
+  if (!fixable || cfg.restartCount >= 1) noRestart();
   await agentLog.close().catch(() => {});
   await zoom.close();
   process.exit(1);
@@ -315,7 +319,7 @@ async function joinWithRetry() {
           triedAlt = true;
           log(`Switching to the other Zoom account (${mask(cfg.altZoomEmail)}) and joining again…`);
           await zoom.signOut();
-          const r = await zoom.login(cfg.altZoomEmail, cfg.altZoomPassword);
+          const r = await zoom.loginWithRetries(cfg.altZoomEmail, cfg.altZoomPassword, { tries: 2 });
           if (r.ok) {
             fs.rmSync('.session-ok', { force: true }); // don't save this account over the other webinar's saved login
             record('LOGIN', '', '', '', `switched to ${mask(cfg.altZoomEmail)} – first account was not a host`);
