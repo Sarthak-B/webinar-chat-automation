@@ -149,8 +149,8 @@ export const FALLBACK = {
   },
   ask: {
     // the approved transition: no claims about what the mentor/sales team will do – just an optional offer
-    english: (n) => `${n ? `${n}, if` : 'If'} you'd like a mentor to guide your first steps personally, you can share your number here.`,
-    hinglish: (n) => `${n ? `${n} ji, agar` : 'Agar'} aap chahte hain ki ek mentor aapke first steps mein personally guide kare, to apna number yahan share kar sakte hain.`,
+    english: (n) => `${n ? `${n}, if` : 'If'} you'd like a mentor to walk you through your first steps personally, just share your number here.`,
+    hinglish: (n) => `${n ? `${n} ji, agar` : 'Agar'} aap chahte hain ki koi mentor aapko personally first steps samjhaye, to apna number yahan share kar dijiye.`,
     hindi: (n) => `${n ? `${n} जी, अगर` : 'अगर'} आप चाहते हैं कि एक मेंटर आपके पहले कदमों में व्यक्तिगत रूप से मार्गदर्शन करे, तो अपना नंबर यहाँ शेयर कर सकते हैं।`,
   },
   // Before the pricing section: never reveal numbers – point them to later in the session.
@@ -174,18 +174,50 @@ export const FALLBACK = {
   // Number received: a professional confirmation (no "thank you"). A few wordings, picked in turn.
   thanks: {
     english: (n) => pick([
-      `${n ? `${n}, your` : 'Your'} number has been shared with our senior mentors. They will get in touch with you shortly.`,
-      `${n ? `${n}, we` : 'We'} have forwarded your number to our senior mentor team – you will receive a call from them shortly.`,
-      `Your details have been passed on to our senior mentors${n ? `, ${n}` : ''}. Expect a call from them shortly.`,
+      `Got it${n ? `, ${n}` : ''}. Your number is with our senior mentors now, and they'll call you shortly.`,
+      `${n ? `${n}, we've` : "We've"} passed your number to our senior mentor team. You'll get a call from them soon.`,
+      `Done${n ? `, ${n}` : ''} – our senior mentors have your number and will be in touch with you shortly.`,
     ]),
     hinglish: (n) => pick([
-      `${n ? `${n} ji, aapka` : 'Aapka'} number humare senior mentors ke saath share kar diya gaya hai. Woh jald hi aapse sampark karenge.`,
-      `${n ? `${n} ji, aapka` : 'Aapka'} number humari senior mentor team ko forward kar diya gaya hai – jald hi aapko unka call aayega.`,
+      `${n ? `${n} ji, aapka` : 'Aapka'} number humare senior mentors tak pahunch gaya hai. Woh jaldi hi aapko call karenge.`,
+      `Mil gaya${n ? ` ${n} ji` : ''}, aapka number humari senior mentor team ko bhej diya hai. Thodi der mein aapko unka call aayega.`,
     ]),
     hindi: (n) => pick([
       `${n ? `${n} जी, आपका` : 'आपका'} नंबर हमारे सीनियर मेंटर्स के साथ साझा कर दिया गया है। वे जल्द ही आपसे संपर्क करेंगे।`,
       `${n ? `${n} जी, आपका` : 'आपका'} नंबर हमारी सीनियर मेंटर टीम को भेज दिया गया है – जल्द ही आपको उनका कॉल आएगा।`,
     ]),
+  },
+};
+
+// Payment just made (after the pitch): thank them, welcome them, and ask for the number so the team can verify.
+export const PAYMENT = {
+  paidAsk: {
+    english: (n) => pick([
+      `Thank you so much for your payment${n ? `, ${n}` : ''}, and welcome to FlexiFunnels! 🙏 Could you share your WhatsApp number here? Our senior mentor team will verify everything with you personally.`,
+      `${n ? `${n}, thank` : 'Thank'} you for the payment – really happy to have you with us! 🙏 Please drop your WhatsApp number here so our senior mentor team can verify everything with you.`,
+    ]),
+    hinglish: (n) => pick([
+      `${n ? `${n} ji, payment` : 'Payment'} ke liye bahut bahut dhanyavaad, FlexiFunnels family mein aapka swagat hai! 🙏 Apna WhatsApp number yahan share kar dijiye, humari senior mentor team aapke saath sab kuch verify kar legi.`,
+      `Thank you${n ? ` ${n} ji` : ''}, payment ke liye! 🙏 Bas apna WhatsApp number yahan daal dijiye taaki humari senior mentor team aapke saath sab verify kar sake.`,
+    ]),
+    hindi: (n) => `${n ? `${n} जी, ` : ''}पेमेंट के लिए बहुत-बहुत धन्यवाद और FlexiFunnels परिवार में आपका स्वागत है! 🙏 अपना WhatsApp नंबर यहाँ शेयर कर दीजिए, हमारी सीनियर मेंटर टीम आपके साथ सब कुछ वेरिफ़ाई कर लेगी।`,
+  },
+  paidHave: {
+    english: (n) => `Thank you so much for your payment${n ? `, ${n}` : ''}, and welcome aboard! 🙏 We already have your number, so our senior mentor team will verify everything with you personally.`,
+    hinglish: (n) => `${n ? `${n} ji, payment` : 'Payment'} ke liye bahut dhanyavaad aur aapka swagat hai! 🙏 Aapka number humare paas hai, humari senior mentor team aapke saath sab verify kar legi.`,
+    hindi: (n) => `${n ? `${n} जी, ` : ''}पेमेंट के लिए बहुत धन्यवाद और आपका स्वागत है! 🙏 आपका नंबर हमारे पास है, हमारी सीनियर मेंटर टीम आपके साथ सब कुछ वेरिफ़ाई कर लेगी।`,
+  },
+  // after answering a buying problem (link not opening, EMI, payment failing…) – no number yet
+  helpAsk: {
+    english: () => pick([
+      `If it still gives you any trouble, just drop your WhatsApp number here and our senior mentor team will help you complete it.`,
+      `And if you'd like a hand with it, share your WhatsApp number here – our senior mentor team will help you finish it smoothly.`,
+    ]),
+    hinglish: () => pick([
+      `Phir bhi koi dikkat aaye to apna WhatsApp number yahan daal dijiye, humari senior mentor team aapko complete karwa degi.`,
+      `Agar help chahiye to apna WhatsApp number yahan share kar dijiye, humari senior mentor team aapki madad kar degi.`,
+    ]),
+    hindi: () => `फिर भी कोई दिक्कत आए तो अपना WhatsApp नंबर यहाँ डाल दीजिए, हमारी सीनियर मेंटर टीम आपकी मदद कर देगी।`,
   },
 };
 
@@ -236,7 +268,7 @@ export class Brain {
     const bank = this.replies.map((r, i) => `${i + 1}. WHEN: ${r.when}\n   FACTS/EXAMPLE: ${r.reply}`).join('\n');
     const objs = this.objections.map((o) => `${o.key}: ${o.objection} → ${o.chat}`).join('\n');
     const angles = this.numberBank.map((b) => `- ${b.angle}: ${b.line}`).join('\n');
-    return `You are the FlexiFunnels team, replying on behalf of ${this.persona} (the presenter) to ONE attendee in a private Zoom chat during this FlexiGenie webinar. Write like a polite, professional support executive: courteous, clear and to the point – never casual, never over-familiar, never robotic.
+    return `You are the FlexiFunnels team, replying on behalf of ${this.persona} (the presenter) to ONE attendee in a private Zoom chat during this FlexiGenie webinar. Write like a real, experienced person from our support team typing quickly in a chat: warm, natural and polite – professional, but never stiff, robotic or template-like.
 
 THIS WEBINAR IS A RECORDING. ${this.persona} cannot hear, see or answer the chat. So NEVER promise or suggest what Sir will say, show, cover, explain, repeat or answer ("Sir will cover this", "Sir will repeat", "Sir will reply") – the only allowed reference is that the complete offer and pricing come later in this session. The recording often asks everyone to type something (their city, "1", "yes", their goal, their business) – those answers are "ignore". Reply ONLY to someone asking us a genuine personal question or doubt that needs a real answer.
 
@@ -258,6 +290,13 @@ How to write:
 - NEVER promise any follow-up. Nobody will "get back to you", "check and update", "look into it", "review your request", "reach out", "call you tomorrow", "schedule a call", "send the recording", "repeat that part" or "give an overview" – so never write anything like that, in any language ("jaanch karke update", "check karegi", "sampark karenge"…). The ONLY allowed lines about follow-up: after they share their number, it has been shared with our senior mentors; and the recording answers exactly as FACTS say (it is provided tomorrow; if they need it now, they drop their number and our senior mentor team gives it to them personally after the session).
 - Answer as many questions as you can yourself. Use FACTS first. When FACTS don't cover it, you may still give a short, general, honest answer from what FlexiFunnels / FlexiGenie is (an all-in-one funnel, website, payment and automation platform where everything – pages, leads, payments, hosting – lives in your FlexiFunnels account), but NEVER invent specific prices, discounts, dates, timings, guarantees, bonuses, links, banks, apps or integrations that are not in FACTS. If you truly can't say anything useful, say politely that this is covered in detail by our senior mentors and (when number asks are allowed) they can guide them personally.
 - Professional and respectful: "aap"/"आप" (never "tum"), "ji" where natural, no slang, no jokes, no comments about the person's mood or excitement, no "bro/dear/buddy". At most one 🙏, usually no emoji.
+- SOUND HUMAN, NOT LIKE AI (very important):
+  · Write the way a helpful person actually chats: short, plain sentences, everyday words. English may use contractions ("it's", "you'll", "don't").
+  · Start differently each time – not always with their name, "Ji", "Yes" or "Sure". Often just answer straight away.
+  · Never use these AI/template phrases: "Great question", "Certainly", "Absolutely", "I understand your concern", "Rest assured", "Kindly", "Please be informed", "We would like to inform you", "Feel free to", "Hope this helps", "I hope this clarifies", "As an AI", "Don't hesitate", "Thank you for reaching out", "Thank you for your query".
+  · No lists, no headings, no colons-and-explanations, no semicolons, not more than one dash. No exclamation marks except when thanking or welcoming.
+  · Hinglish should read like real Indian chat Hinglish ("Haan ji, EMI ka option hai", "Bilkul, aap mobile se bhi kar sakte hain"), not translated English.
+  · Sound like you're genuinely helping this one person, with a little warmth – not reading from a script.
 - Never thank them for sharing their number. When they have shared it, say it has been shared with our senior mentors, who will contact them.
 - Never say you are AI, a bot or an assistant. If asked whether this is a bot or really ${this.persona}, say politely that this is the FlexiFunnels team assisting on ${this.persona}'s behalf.
 - 1–2 short sentences (max ~220 characters, plus a link if needed). No bullet points, no signature, no "Dear".
@@ -395,7 +434,7 @@ Respond with JSON only.`;
 
   // A question/message → { action: reply|ignore|escalate, reply, objection, safe_to_ask, reason }
   // askNow: this reply may (gently) invite them to share their number – the agent decides when (never every reply)
-  async decide({ sender, text, hasNumber = false, lang, history, recent, pricingLocked = false, numberLocked = false, askNow = false }) {
+  async decide({ sender, text, hasNumber = false, lang, history, recent, pricingLocked = false, numberLocked = false, askNow = false, situation = '' }) {
     if (numberLocked) askNow = false;
     lang = lang || detectLang(text) || 'english';
     const objKeys = this.objections.map((o) => o.key).join(', ');
@@ -405,7 +444,7 @@ Respond with JSON only.`;
     const numLock = numberLocked && !this.buyers
       ? `\nNUMBER ASKS ARE LOCKED RIGHT NOW (hard rule): do NOT ask for, hint at or mention their phone/WhatsApp/contact number or a call from the team in any way. Just answer the question politely.`
       : '';
-    const user = `${this.#context({ sender, lang, hasNumber: hasNumber ? true : askNow ? 'ask' : 'no', history, recent })}${lock}${numLock}
+    const user = `${this.#context({ sender, lang, hasNumber: hasNumber ? true : askNow ? 'ask' : 'no', history, recent })}${lock}${numLock}${situation ? `\nSITUATION (follow this): ${situation}` : ''}
 
 Their new message: """${String(text).slice(0, 800)}"""
 

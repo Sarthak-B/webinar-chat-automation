@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { loadConfig } from './config.js';
 import { Sheet, SheetLogger } from './sheets.js';
 import { parseFifteen, startDate, isDayTab, parseSchedule, parseReplies, parseObjections, parseNumberBank, parseSessionStart, isPricingChat } from './schedule.js';
-import { Brain, FALLBACK, findPhone, isTrivial, needsReply, stripQuote, PROBLEM_WORDS, firstName, asksForNumber, detectLang, mentionsPrice } from './brain.js';
+import { Brain, FALLBACK, PAYMENT, findPhone, isTrivial, needsReply, stripQuote, PROBLEM_WORDS, firstName, asksForNumber, detectLang, mentionsPrice } from './brain.js';
 import { Zoom } from './zoom.js';
 import { ChatSync } from './chatsync.js';
 import { History } from './history.js';
@@ -365,6 +365,11 @@ function crowdMode() {
   return now - lastPromptAt < 3 * 60_000 || new Set(arrivals.map((a) => a.sender)).size >= 6;
 }
 const WANTS_CALL = /\b(talk to (the )?(support|team|mentor|someone|you)|speak (to|with) (the )?(support|team|mentor|someone)|support team|customer (care|support)|call me|call karo|call kar(iye|na|do)|callback|call back|phone kar|baat kar(ni|na|ni hai|wa)|mentor ka (number|no)|support ka (number|no)|contact (number|no) (do|dijiye|de do|send|bhejo)|give (me )?(your|the|mentor'?s?|support) (number|contact))\b/i;
+// "payment done / maine pay kar diya / purchased now" – someone who JUST paid (only treated so after the pitch)
+const PAID_NOW = /\b(payment (is )?(done|successful|complete[d]?|ho gay[aie]|ho gaya hai|kar d(i|iya|i hai)|kar diya hai)|paid (now|just now|successfully|done)|(i|we) (have )?(just )?(paid|purchased|bought|enrolled|made the payment)|maine (pay|payment|purchase)|pay (kar|kr) (diya|di|dia)|payment (kar|kr) (diya|di|dia|li)|purchase (kar|kr) (liya|li)|(enroll|join)(ed)? (kar|kr) (liya|li)|order (placed|ho gaya)|done (the )?payment|payment kiya|paisa (bhej|de) diya|amount (paid|pay kar diya))\b/i;
+const OLD_PURCHASE = /\b(last year|pehle|before|earlier|kal|yesterday|mother|mom|mumma|mummy|father|papa|dad|wife|husband|brother|sister)\b/i;
+// buying help right after the pitch: link not opening, payment failing, EMI / no-cost EMI / Bajaj / UPI / card / token
+const BUY_HELP = /\b(link (is )?(not|nahi|nhi|na) (working|work|chal|khul|open|opening)|link (kaam|kam) (nahi|nhi)|unable to pay|can'?t pay|cannot pay|not able to pay|payment (fail|failed|failing|declined|nahi ho|nhi ho|not going|not happening|stuck|error|pending)|transaction (fail|failed|declined)|emi|no.?cost emi|bajaj( finance)?|installments?|kisht|kist|upi|gpay|phonepe|paytm|credit card|debit card|card (declined|nahi|not)|token|checkout|amount (deduct|deducted|cut|kat))\b/i;
 const ALREADY_PAID = /\b(already (paid|enrolled|purchased|bought|subscribed|a (member|customer|buyer))|(had|have|has) (already )?(enrolled|paid|purchased|bought) (this|it|last)|enrolled (this|it )?last year|paid (this|the|that) amount|(mother|mom|mumma|mummy|father|papa|dad|wife|husband|brother|sister)\b[^.]{0,60}\b(enrolled|paid|purchased|bought))/i;
 const STRONG_QUESTION = /[?？]|\b(what|how|why|when|where|which|kya|kaise|kese|kaisa|kyu|kyun|kab|kahan|kitna|kitni|kitne|price|cost|fee|fees|emi|refund|payment|pay|link|login|access|problem|issue|error|support|hindi)\b|क्या|कैसे|कितना|कब|कहाँ|क्यों/i;
 
@@ -680,11 +685,45 @@ async function handle(sender, text) {
     text = rest; // "9876543210, EMI hai?" → one reply that thanks them AND answers (hasNumber is already set)
   }
   const fn = firstName(sender);
+  const L3 = ['hinglish', 'hindi'].includes(lang) ? lang : 'english';
+  // AFTER THE PITCH – someone says they've paid: thank + welcome them, and ask for the number so our senior mentor
+  // team can verify everything (or confirm we have it). The team gets an alert to verify the payment.
+  if (!cfg.buyers && !pricingLocked() && PAID_NOW.test(text) && !OLD_PURCHASE.test(text)) {
+    const have = hasNumber.has(sender);
+    let msg = (have ? PAYMENT.paidHave : PAYMENT.paidAsk)[L3](fn);
+    // "payment done but the link/access isn't working" → answer the problem too
+    if (BUY_HELP.test(text) || /\b(access|login|not received|no (e-?mail|mail|access|link)|nahi mila|nhi mila|email nahi|mail nahi)\b/i.test(text)) {
+      const d = await aiSlot(() => brain.decide({ text, hasNumber: true, askNow: false, situation: 'They say they have just paid and mention a problem. In ONE or TWO short sentences, help with the problem using FACTS only (no promises about what anyone will do). Do NOT thank them for the payment and do NOT ask for their number – we add that ourselves.', ...ctx() })).catch(() => ({}));
+      if (d && d.reply) msg = `${d.reply} ${msg}`;
+    }
+    enqueue({ prio: 1, text: msg, to: sender, kind: have ? 'REPLY' : 'NUMBER ASK', said: text, note: 'payment reported', onDone: (ok) => ok && record('NEEDS TEAM', sender, '', text, 'Says they have PAID – verify the payment and onboard them') });
+    if (!have) noteAsk(sender);
+    lastReplyTo.set(sender, Date.now());
+    history.question();
+    return;
+  }
+  // AFTER THE PITCH – buying help (link not opening, EMI, payment failing, UPI/card): solve it, then (no number yet)
+  // invite the number so our senior mentor team can help them complete it.
+  if (!cfg.buyers && !pricingLocked() && !numberLocked() && BUY_HELP.test(text)) {
+    const have = hasNumber.has(sender);
+    const d = await aiSlot(() => brain.decide({ text, hasNumber: have, askNow: false, situation: 'They are trying to buy right now (after the pitch). Solve their exact problem in ONE or TWO short, practical sentences using FACTS (payment link, EMI / payment options, prices exactly as written). If FACTS don\'t cover it, give a short helpful general tip (e.g. try another browser or payment method). Do NOT ask for their number – we add that ourselves.', ...ctx() })).catch(() => ({}));
+    if (d && d.reply) {
+      const msg = have ? d.reply : `${d.reply} ${PAYMENT.helpAsk[L3]()}`;
+      enqueue({ prio: 1, text: msg, to: sender, kind: have ? 'REPLY' : 'NUMBER ASK', said: text, note: `buying help · ${lang}`, qa: { name: sender, lang, question: text, status: 'Answered' }, onDone: (ok) => ok && /fail|declin|deduct|cut|kat|not working|nahi|nhi/i.test(text) && record('NEEDS TEAM', sender, '', text, 'Payment / link problem while buying – help them complete it') });
+      if (!have) noteAsk(sender);
+      lastReplyTo.set(sender, Date.now());
+      history.question();
+      return;
+    }
+    // AI down → the normal flow below (it retries and sends a holding reply)
+  }
   // "I want to talk to support / give me the mentor's number / call me" → the answer IS: share your number (or: we have it)
   if (!cfg.buyers && WANTS_CALL.test(text)) {
-    const msg = hasNumber.has(sender)
-      ? `${fn ? `${fn}, w` : 'W'}e have your number – our senior mentors will call you personally.`
-      : `${fn ? `${fn}, p` : 'P'}lease type your contact number here – our senior mentors will call you personally.`;
+    const msg = {
+      english: hasNumber.has(sender) ? `${fn ? `${fn}, we've` : "We've"} got your number already, so our senior mentors will call you personally.` : `Sure${fn ? `, ${fn}` : ''}. Just type your contact number here and our senior mentors will call you personally.`,
+      hinglish: hasNumber.has(sender) ? `${fn ? `${fn} ji, aapka` : 'Aapka'} number humare paas hai, humare senior mentors aapko khud call karenge.` : `Bilkul${fn ? ` ${fn} ji` : ''}, apna contact number yahan type kar dijiye, humare senior mentors aapko personally call karenge.`,
+      hindi: hasNumber.has(sender) ? `${fn ? `${fn} जी, ` : ''}आपका नंबर हमारे पास है, हमारे सीनियर मेंटर्स आपको खुद कॉल करेंगे।` : `ज़रूर${fn ? ` ${fn} जी` : ''}, अपना कॉन्टैक्ट नंबर यहाँ टाइप कर दीजिए, हमारे सीनियर मेंटर्स आपको पर्सनली कॉल करेंगे।`,
+    }[L3];
     enqueue({ prio: 1, text: msg, to: sender, kind: hasNumber.has(sender) ? 'REPLY' : 'NUMBER ASK', said: text, note: 'wants a call / support' });
     if (!hasNumber.has(sender)) noteAsk(sender);
     lastReplyTo.set(sender, Date.now());
@@ -692,7 +731,12 @@ async function handle(sender, text) {
   }
   // existing buyer / already paid / family member's enrolment: the AI must never guess their status – a person checks it
   if (!cfg.buyers && ALREADY_PAID.test(text)) {
-    const msg = `${fn ? `${fn}, t` : 'T'}hank you for telling us. Our senior mentor team will check the existing enrolment and call you personally${hasNumber.has(sender) ? '.' : ' – please type your contact number here.'}`;
+    const have = hasNumber.has(sender);
+    const msg = {
+      english: `Thanks for letting us know${fn ? `, ${fn}` : ''}. Our senior mentor team will check the existing enrolment and call you personally${have ? '.' : ', so please type your contact number here.'}`,
+      hinglish: `Batane ke liye thank you${fn ? ` ${fn} ji` : ''}. Humari senior mentor team purani enrolment check karke aapko personally call karegi${have ? '.' : ', bas apna contact number yahan type kar dijiye.'}`,
+      hindi: `बताने के लिए धन्यवाद${fn ? ` ${fn} जी` : ''}। हमारी सीनियर मेंटर टीम पुराना एनरोलमेंट चेक करके आपको पर्सनली कॉल करेगी${have ? '।' : ', बस अपना कॉन्टैक्ट नंबर यहाँ टाइप कर दीजिए।'}`,
+    }[L3];
     enqueue({ prio: 1, text: msg, to: sender, kind: 'REPLY', said: text, note: 'existing enrolment – team to check', onDone: (ok) => ok && record('NEEDS TEAM', sender, '', text, 'Existing enrolment / already paid – please check their account and call them') });
     lastReplyTo.set(sender, Date.now());
     return;
