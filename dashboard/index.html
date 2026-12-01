@@ -1692,7 +1692,8 @@ function renderSteps() {
   const stage = !isDemo() ? agentStage() : { events: [] };
   const runStart = new Date(run.run_started_at || run.created_at);
   const evs = (stage.events || []).filter((e) => e.t && e.t >= new Date(runStart.getTime() - 10 * 60e3)); // only this run's agent events
-  const head = S.active ? '' : `<div class="st-head">Last run · ${esc(runTitle(run).replace(/^Webinar agent · /, ''))} · ${esc(String(run.conclusion || run.status).replace('_', ' '))}</div>`;
+  const day = (d) => { const k = (x) => x.toLocaleDateString('en-IN', { timeZone: TZ }); const y = new Date(Date.now() - 864e5); return k(d) === todayStr() ? 'today' : k(d) === k(y) ? 'yesterday' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: TZ }); };
+  const head = S.active ? '' : `<div class="st-head">Last run · ${day(runStart)} ${fmtTime(runStart)} · ${esc(runTitle(run).replace(/^Webinar agent · /, ''))} · ${esc(String(run.conclusion || run.status).replace('_', ' ').replace('success', 'finished'))}</div>`;
   track.innerHTML = head + '<div class="fill" id="stepsFill"></div>' + steps.filter((s) => !/^Post |Complete job/.test(s.name)).map((s) => {
     const cls = s.status === 'completed' ? (s.conclusion === 'success' || s.conclusion === 'skipped' ? 'done' : s.conclusion === 'cancelled' ? 'fail' : 'fail') : s.status === 'in_progress' ? 'run' : '';
     const t0 = s.started_at ? new Date(s.started_at) : null, t1 = s.completed_at ? new Date(s.completed_at) : null;
