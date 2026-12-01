@@ -1526,7 +1526,7 @@ function renderLaunch() {
   $('#sumMode').textContent = t ? modeName[S.mode] : '-';
   $('#sumPrice').textContent = isFifteen() ? 'No lock (buyers)' : S.priceUnlock ? `${fmtTime(S.priceUnlock)} (1h 15m in)` : '-';
   $('#sumTitle').textContent = t ? `${isFifteen() ? '15 Days · ' : ''}${t.name}` : 'Choose a tab to begin';
-  const w = launchWindow(); const now = Date.now(); const busy = (S.active && ['queued', 'in_progress'].includes(S.active.status)) || (!isDemo() && sessionInfo().live); // also when only the sheet shows a live run
+  const w = launchWindow(); const now = Date.now(); const busy = !!S.pending || (S.active && ['queued', 'in_progress'].includes(S.active.status)) || (!isDemo() && sessionInfo().live); // also when only the sheet shows a live run
   let label = 'Launch the agent', note = 'Runs on GitHub Actions. You can stop it any time from here.', winLabel = 'Launch window', winText = '-', pct = 0, disabled = !t || !w;
   if (w) {
     if (S.armed) {
@@ -1554,7 +1554,7 @@ function renderLaunch() {
     if (d.ok) { disabled = false; label = 'Join now via direct link'; winLabel = 'Direct link'; winText = 'Right away<small>no launch window</small>'; pct = 100; note = 'Joins the pasted webinar as the host account as soon as GitHub starts, and stays until it ends. Timed chats still follow the tab\'s times.'; }
     else { disabled = true; note = 'Fix the direct Zoom link (or clear it) to launch.'; }
   }
-  const starting = S.active && S.active.status === 'queued';
+  const starting = (!!S.pending && !S.active) || (S.active && S.active.status === 'queued');
   if (busy) { disabled = false; label = starting ? 'Agent is starting… · watch live' : 'Agent is running · watch live'; note = 'The agent is live in the webinar. Only one agent runs at a time – to launch a different one, stop this run from the status card first.'; }
   try { renderAuto(true); } catch { }
   btn.disabled = disabled;
@@ -1629,6 +1629,7 @@ async function loadRuns() {
     setPill('#pillGh', 'ok', 'GitHub connected');
     S.ghOk = true;
     S.active = S.runs.find((r) => ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(r.status)) || null;
+    if (S.pending && ((S.active && new Date(S.active.created_at) >= S.pending.at - 60e3) || Date.now() - S.pending.at > 3 * 60e3)) S.pending = null;
     if (S.active && !isDemo()) S.jobs = (await gh(`${repo()}/actions/runs/${S.active.id}/jobs`)).jobs;
     else if (S.active) S.jobs = [{ steps: ['Set up job', 'Run actions/checkout@v4', 'Run actions/setup-node@v4', 'Run npm ci', 'Install Chromium', 'Restore Zoom session', 'Run agent', 'Save refreshed Zoom session', 'Wipe session file'].map((name, i) => ({ name, status: i < 6 ? 'completed' : i === 6 ? 'in_progress' : 'queued', conclusion: i < 6 ? 'success' : null, started_at: new Date(Date.now() - (30 - i * 2) * 60e3).toISOString() })) }];
     else S.jobs = null;
@@ -1638,6 +1639,13 @@ async function loadRuns() {
   renderOrb(); renderSteps(); renderHistory(); renderLaunch();
 }
 function runTitle(r) { return r.display_title || r.name || 'Run'; }
+// The moment Launch is pressed the dashboard shows the run as started – GitHub takes a few seconds to list it and
+// longer to give it a machine. S.pending bridges that gap until the real run (and its steps) appear.
+const STEP_NAMES = ['Set up job', 'Get the code', 'Set up Node', 'Install packages', 'Install Chromium', 'Restore Zoom session', 'Agent', 'Save refreshed Zoom session', 'Wipe session file'];
+function markPending(title) { S.pending = { at: Date.now(), title }; renderOrb(); renderSteps(); renderLaunch(); }
+const ghRunsUrl = () => `https://github.com/${cfg.owner}/${cfg.repo}/actions/workflows/${cfg.workflow}`;
+// poll GitHub every 2 s while a launch is fresh / the run is still starting, otherwise every 10 s
+const needFastPoll = () => !!S.pending || (S.active && (S.active.status !== 'in_progress' || !(S.jobs?.[0]?.steps || []).some((x) => /run agent/i.test(x.name) && x.status !== 'queued')));
 function renderOrb() {
   const card = $('#orbCard'), r = S.active;
   let state = 'idle', title = 'Idle', sub = 'No webinar agent running right now';
@@ -1655,6 +1663,7 @@ function renderOrb() {
     if (st.stage === 'in') { state = 'live'; title = 'In the webinar'; sub = `${tab} · since ${fmtTime(st.since)} (from the sheet)`; }
     else { state = 'queued'; title = st.stage === 'reconnecting' ? 'Reconnecting…' : 'Waiting for the webinar'; sub = `${tab} · agent started ${fmtTime(sess.start)} (from the sheet)`; }
   }
+  if (!r && S.pending) { state = 'queued'; title = 'Starting…'; sub = `${S.pending.title} · launch sent ${fmtTime(new Date(S.pending.at))}, GitHub is picking it up`; }
   if (r) {
     const name = runTitle(r).replace(/^Webinar agent · /, '');
     const st = !isDemo() ? agentStage() : { stage: 'in', since: new Date() };
@@ -1672,7 +1681,8 @@ function renderOrb() {
   if (isDemo()) sub = `${sub} · demo – not a real run`;
   card.dataset.state = state; $('#orbState').textContent = title; $('#orbSub').textContent = sub;
   const acts = $('#orbActions');
-  if (r) acts.innerHTML = `<button class="btn danger sm" id="stopBtn">Stop agent</button>${r.html_url && r.html_url !== '#' ? `<a class="btn ghost sm" href="${esc(r.html_url)}" target="_blank" rel="noopener">Open run</a>` : ''}`;
+  if (!r && S.pending) acts.innerHTML = `<a class="btn ghost sm" href="${esc(ghRunsUrl())}" target="_blank" rel="noopener">Open on GitHub</a>`;
+  else if (r) acts.innerHTML = `<button class="btn danger sm" id="stopBtn">Stop agent</button>${r.html_url && r.html_url !== '#' ? `<a class="btn ghost sm" href="${esc(r.html_url)}" target="_blank" rel="noopener">Open run</a>` : ''}`;
   else if (S.armed) acts.innerHTML = '<button class="btn ghost sm" id="disarmBtn">Disarm</button>';
   else if (recentFail && last.html_url) acts.innerHTML = `<a class="btn danger sm" href="${esc(last.html_url)}" target="_blank" rel="noopener">Open failed run ↗</a><a class="btn ghost sm" href="#launch">Launch again</a>`;
   else acts.innerHTML = '<a class="btn ghost sm" href="#launch">Go to launch</a>';
@@ -1682,6 +1692,19 @@ function renderSteps() {
   const track = $('#stepsTrack'), link = $('#runLink');
   const run = S.active || S.lastRun;
   const steps = (S.active ? S.jobs : S.lastJobs)?.[0]?.steps || [];
+  // launched, but GitHub hasn't listed the run / given it a machine yet → show the process straight away
+  if ((S.pending && !S.active) || (S.active && !steps.length)) {
+    const since = S.pending?.at || new Date(S.active.created_at).getTime();
+    const secs = Math.max(0, Math.round((Date.now() - since) / 1000));
+    track.innerHTML = '<div class="fill" id="stepsFill"></div>'
+      + `<div class="st done"><span>Launch sent to GitHub</span><time>${fmtTime(new Date(since))}</time></div>`
+      + `<div class="st ${S.active ? 'done' : 'run'}"><span>${S.active ? 'Run created on GitHub' : 'GitHub is creating the run…'}</span><time>${S.active ? fmtTime(new Date(S.active.created_at)) : `${secs}s…`}</time></div>`
+      + `<div class="st ${S.active ? 'run' : ''}"><span>${S.active ? 'Waiting for a GitHub machine…' : 'Waiting for a GitHub machine'}</span><time>${S.active ? `${secs}s…` : ''}</time></div>`
+      + STEP_NAMES.map((n) => `<div class="st"><span>${esc(n)}</span><time></time></div>`).join('');
+    link.hidden = false; link.href = S.active?.html_url && S.active.html_url !== '#' ? S.active.html_url : ghRunsUrl();
+    requestAnimationFrame(() => { const all = $$('.st', track), last = all.filter((x) => x.classList.contains('done') || x.classList.contains('run')).at(-1); $('#stepsFill').style.height = last ? `${last.offsetTop + 14}px` : '0'; });
+    return;
+  }
   if (!run || !steps.length) {
     track.innerHTML = `<div class="fill" id="stepsFill" style="height:0"></div><div class="empty">${S.active ? 'Waiting for a GitHub runner…' : 'Launch the agent to see its progress here.'}</div>`;
     link.hidden = true; return;
@@ -1871,22 +1894,23 @@ async function launch(e) {
     }
     await gh(`${repo()}/actions/workflows/${encodeURIComponent(cfg.workflow)}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: S.defaultBranch, inputs: { webinar: S.webinar, tab: S.tab.name, mode: S.mode, ...(directState().ok ? { direct_url: directValue() } : {}), ...($('#testNow').checked ? { test_from_now: 'true' } : {}), ...(startShift() ? { session_start: to12(S.sessionStart) } : {}), zoom_account: S.acct } }) });
   })();
-  for (const n of ['3', '2', '1']) { $('#blastCount').innerHTML = `<span>${n}</span>`; await sleep(900); }
+  for (const n of ['3', '2', '1']) { $('#blastCount').innerHTML = `<span>${n}</span>`; await sleep(500); }
   $('#blastCount').innerHTML = '';
   let err = null; try { await dispatch; } catch (x) { err = x; }
-  if (err?.already) { err = null; $('#blastTitle').textContent = 'Already running'; $('#blastText').textContent = 'The agent was already started (by the sheet or another device) – nothing more to do. Follow it in Live.'; $('#blastDone .ck path').setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5'); $('#blastDone').className = 'done on'; await sleep(2600); blast.classList.remove('on'); await sleep(700); blast.classList.remove('go'); S.armed = null; store.set('autopilot.armed', null); await loadRuns(); return; }
+  if (err?.already) { err = null; $('#blastTitle').textContent = 'Already running'; $('#blastText').textContent = 'The agent was already started (by the sheet or another device) – nothing more to do. Follow it in Live.'; $('#blastDone .ck path').setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5'); $('#blastDone').className = 'done on'; await sleep(2600); blast.classList.remove('on'); await sleep(700); blast.classList.remove('go'); S.armed = null; store.set('autopilot.armed', null); await loadRuns(); window.scrollTo({ top: $('#live').getBoundingClientRect().top + window.scrollY - ($('.top')?.offsetHeight || 0) + 1, behavior: 'smooth' }); return; }
+  if (!err) markPending(`${S.tab.name} · ${S.mode}`); // the Live section shows the run from this moment on
   $('#blastTitle').textContent = err ? 'Launch failed' : 'Agent dispatched';
   $('#blastText').textContent = err ? (/UrlFetchApp|external_request|permission/i.test(err.message) ? 'Apps Script needs permission once: open it, pick "authorize" at the top, press ▶ Run and allow. Then Deploy → Manage deployments → ✏️ → New version → Deploy.' : err.message) : `${S.tab.name} · ${modeName[S.mode]}. GitHub is starting a runner. Progress shows in the Live section.`;
   $('#blastDone .ck path').setAttribute('d', err ? 'M6 6l12 12M18 6L6 18' : 'M5 12.5l4.5 4.5L19 7.5'); // ✗ on failure, ✓ on success
   $('#blastDone').className = `done on ${err ? 'err' : ''}`;
-  await sleep(err ? 3200 : 2300);
-  blast.classList.remove('on'); await sleep(700); blast.classList.remove('go');
+  await sleep(err ? 3200 : 1100);
+  blast.classList.remove('on'); await sleep(err ? 700 : 350); blast.classList.remove('go');
   if (!err) {
     toast('Agent launched');
     if (isDemo()) { Demo.run.status = 'in_progress'; Demo.run.display_title = `Webinar agent · ${S.tab.name} · ${S.mode}`; }
     S.armed = null; store.set('autopilot.armed', null);
-    for (let i = 0; i < 6; i++) { await loadRuns(); if (S.active) break; await sleep(3000); }
     window.scrollTo({ top: $('#live').getBoundingClientRect().top + window.scrollY - ($('.top')?.offsetHeight || 0) + 1, behavior: 'smooth' });
+    loadRuns();
   }
 }
 function arm(at) {
@@ -3005,7 +3029,8 @@ async function boot() {
   if (S.tabs.length) await selectTab(S.tabs.some((t) => t.name === last) ? last : S.tabs[0].name);
   loadAuto();
   await Promise.all([loadRuns(), loadFeed(), loadWorkflows(), loadHistoryList()]);
-  timers.push(everyMs(10_000, () => loadRuns()));
+  let lastRunsPoll = 0, runsBusy = false;
+  timers.push(everyMs(2_000, () => { const gap = needFastPoll() ? 2_000 : 10_000; if (!runsBusy && Date.now() - lastRunsPoll >= gap - 200) { lastRunsPoll = Date.now(); runsBusy = true; loadRuns().finally(() => { runsBusy = false; }); } else if (S.pending || (S.active && !(S.jobs?.[0]?.steps || []).length)) renderSteps(); }));
   // live chats every 3 s – also while this tab is in the background, so number chimes and alerts are never missed
   timers.push(everyMs(isDemo() ? 4_000 : 3_000, () => loadFeed()));
   timers.push(setInterval(() => loadWorkflows(), 60_000));
