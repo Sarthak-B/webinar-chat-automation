@@ -36,6 +36,20 @@ const record = (kind, to, sent, said = '', note = '') => {
   agentLog.add([today, clock(), k, to || 'Everyone', sent || '', said, note]);
 };
 
+// Crash safety: a stray promise error never kills the agent; a real crash is logged, the Agent Log is flushed and the
+// run ends as FAILED – the workflow then restarts the agent by itself (see webinar-agent.yml, "Restart after a crash").
+// Setup problems that a restart can't fix (login expired, not a host…) write .no-restart so it doesn't loop.
+process.on('unhandledRejection', (e) => log('Unhandled error (continuing):', e?.message || e));
+let crashing = false;
+process.on('uncaughtException', (e) => {
+  if (crashing) return;
+  crashing = true;
+  log('CRASH:', e?.stack || e);
+  try { record('ERROR', '', '', '', `Agent crashed (${String(e?.message || e).slice(0, 120)}) – it restarts by itself in about a minute`); } catch { /* ignore */ }
+  Promise.race([agentLog.close().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]).finally(() => process.exit(1));
+});
+const noRestart = () => { try { fs.writeFileSync('.no-restart', '1'); } catch { /* ignore */ } };
+
 // ---------- Step 1: which tab? (asked before any schedule data is read) ----------
 async function chooseTab() {
   const tabs = cfg.buyers ? await schedSheet.listDayTabs() : await sheet.listScheduleTabs();
@@ -254,6 +268,7 @@ if (loggedIn) {
   const msg = 'Zoom login has expired and automatic sign-in did not work. On your Mac run: bash ~/webinar-chat-automation/scripts/refresh-session.sh, paste into the ' + ({ arman: 'ZOOM_SESSION_B64_FIFTEEN', admin: 'ZOOM_SESSION_B64_ADMIN' }[cfg.zoomAccount] || 'ZOOM_SESSION_B64') + ' secret and launch again.';
   log(`ERROR: ${msg}`);
   record('ERROR', '', '', '', msg);
+  noRestart();
   await agentLog.close().catch(() => {});
   await zoom.close();
   process.exit(1);
@@ -312,6 +327,7 @@ async function joinWithRetry() {
         const msg = `Joined only as an ATTENDEE (no host powers with ${mask(me)}${triedAlt ? ' or ' + mask(cfg.altZoomEmail) : ''}). Stopped so nothing goes wrong. This run uses ${mask(cfg.zoomEmail)} – start the webinar from that Zoom account (or make it an alternative host / panelist), or choose the other Zoom account in step 03 on the dashboard.`;
         log(`ERROR: ${msg}`);
         record('ERROR', '', '', '', msg);
+        noRestart();
         await agentLog.close().catch(() => {});
         await zoom.close();
         process.exit(1);
@@ -574,7 +590,7 @@ const hasNumber = new Set(); // attendee names who have shared a number
 // numbers already saved today (by an earlier run of the same webinar) – never saved, chimed or asked again
 if (!cfg.buyers) {
   try {
-    const rows = await sheet.read(cfg.numbersTab, 'A1:F3000');
+    const rows = await sheet.read(cfg.numbersTab, 'A:F');
     let n = 0;
     for (const r of rows.slice(1)) {
       if (String(r[0]).trim() !== today || String(r[5] || '').trim() !== cfg.scheduleTab) continue;
@@ -591,7 +607,7 @@ if (!cfg.buyers) {
 // attendee messages already logged today (by an earlier run) – a restart never logs or answers them twice
 const loggedToday = new Map(); // "sender|text" → count
 try {
-  const rows = await sheet.read(cfg.logTab, 'A1:F20000');
+  const rows = await sheet.read(cfg.logTab, 'A:F');
   for (const r of rows) if (String(r[0]).trim() === today && String(r[2]).trim() === 'IN') { const k = `${String(r[3]).trim()}|${String(r[5]).trim()}`; loggedToday.set(k, (loggedToday.get(k) || 0) + 1); }
   if (loggedToday.size) log(`Loaded today's chat so far (${[...loggedToday.values()].reduce((a, b) => a + b, 0)} attendee messages) – none of them is logged or answered twice`);
 } catch {}
@@ -867,7 +883,7 @@ async function outboxLoop() {
     await sleep(3000);
     let rows = [];
     try {
-      rows = await sheet.read(OUTBOX, 'A1:F2000');
+      rows = await sheet.read(OUTBOX, 'A:F');
     } catch {
       continue; // no Outbox tab yet – created by the first reply from the dashboard
     }

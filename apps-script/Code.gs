@@ -24,9 +24,20 @@ function authorize() {
   Logger.log('Authorized ✓ – now Deploy → Manage deployments → ✏️ → New version → Deploy');
 }
 
+// Team password check. A "TEAM_KEY" Script property (Project Settings → Script properties) overrides KEY, so the
+// password can be changed without touching the code. Wrong guesses get slower and slower (brute-force guard).
+function keyOk(k) {
+  const want = PropertiesService.getScriptProperties().getProperty('TEAM_KEY') || KEY;
+  if (k && k === want) return true;
+  const cache = CacheService.getScriptCache();
+  const n = Number(cache.get('BAD_KEYS') || 0) + 1;
+  cache.put('BAD_KEYS', String(n), 900); // counts wrong keys over 15 min
+  Utilities.sleep(Math.min(8000, 400 * n));
+  return false;
+}
 function doGet(e) {
   const p = e.parameter || {};
-  if (p.key !== KEY) return out({ error: 'Wrong key' });
+  if (!keyOk(p.key)) return out({ error: 'Wrong key' });
   const ss = SpreadsheetApp.getActive();
   try {
     if (p.book === 'fifteen') {

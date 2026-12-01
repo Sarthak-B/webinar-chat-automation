@@ -48,6 +48,10 @@ on:
         description: 'Set by the automatic start only: evening (7:30 PM) or morning (Sunday 11 AM) – tab and mode then come from the sheet''s Auto Schedule tab'
         required: false
         default: ''
+      restart_count:
+        description: 'Set by the automatic crash restart only – how many times this webinar''s agent has been restarted'
+        required: false
+        default: '0'
 
 # One webinar at a time
 concurrency:
@@ -58,6 +62,9 @@ jobs:
   agent:
     runs-on: ubuntu-latest # always GitHub's cloud servers
     timeout-minutes: 355
+    permissions:
+      contents: read
+      actions: write # lets the "Restart after a crash" step start the agent again
     env:
       TZ: Asia/Kolkata
     steps:
@@ -161,6 +168,7 @@ jobs:
           PRICE_DEFER_MIN: ${{ vars.PRICE_DEFER_MIN }}
         # Zoom's web client behaves better in a real (virtual) display than in headless mode.
         run: |
+          date +%s > .job-start
           xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" npm run agent
 
       # Screenshots + chat-panel HTML the agent saved when it couldn't read the chat (kept 3 days)
@@ -190,3 +198,30 @@ jobs:
         if: always()
         run: rm -f zoom-session.json .session-ok
       # No artifacts are uploaded on purpose: traces/screenshots can contain the Zoom session.
+
+      # The agent CRASHED (not stopped by hand, not a setup problem like an expired login) → start it again, up to 2×.
+      # The new run rejoins the webinar, skips timed chats that are already past and catches up on the chat.
+      - name: Restart after a crash
+        if: failure() && hashFiles('.no-restart') == '' && inputs.mode != 'dry' && !inputs.test_from_now && inputs.direct_url == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ inputs.restart_count || '0' }}
+          I_WEBINAR: ${{ inputs.webinar || 'business' }}
+          I_ACCOUNT: ${{ inputs.zoom_account || 'auto' }}
+          I_TAB: ${{ inputs.tab }}
+          I_MODE: ${{ inputs.mode }}
+          I_JOIN: ${{ inputs.join_url }}
+          I_START: ${{ inputs.session_start }}
+        run: |
+          if [ "${N:-0}" -ge 2 ]; then echo "Already restarted twice – not again"; exit 0; fi
+          START=$(cat .job-start 2>/dev/null || echo 0)
+          RAN=$(( ($(date +%s) - START) / 60 ))
+          if [ "$START" = "0" ] || [ "$RAN" -gt 240 ]; then echo "The agent ran ${RAN} min – too late to restart"; exit 0; fi
+          echo "::add-mask::$I_JOIN"
+          gh workflow run webinar-agent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f webinar="$I_WEBINAR" -f zoom_account="$I_ACCOUNT" -f tab="$I_TAB" -f mode="$I_MODE" \
+            -f join_url="$I_JOIN" -f session_start="$I_START" -f restart_count="$(( ${N:-0} + 1 ))"
+          echo "Crash restart #$(( ${N:-0} + 1 )) started – it begins as soon as this run finishes"
+      - name: Clean up restart markers
+        if: always()
+        run: rm -f .no-restart .job-start
