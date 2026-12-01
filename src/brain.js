@@ -207,6 +207,23 @@ export const PAYMENT = {
     hinglish: (n) => `${n ? `${n} ji, payment` : 'Payment'} ke liye bahut dhanyavaad aur aapka swagat hai! 🙏 Aapka number humare paas hai, humari senior mentor team aapke saath sab verify kar legi.`,
     hindi: (n) => `${n ? `${n} जी, ` : ''}पेमेंट के लिए बहुत धन्यवाद और आपका स्वागत है! 🙏 आपका नंबर हमारे पास है, हमारी सीनियर मेंटर टीम आपके साथ सब कुछ वेरिफ़ाई कर लेगी।`,
   },
+  // paid BUT something isn't working (access, email, link…) – no number yet: thank + the number so the team can fix it
+  paidProblemAsk: {
+    english: (n) => pick([
+      `Thank you so much for your payment${n ? `, ${n}` : ''} 🙏 Please share your WhatsApp number here so our senior mentor team can sort this out for you and verify everything personally.`,
+      `${n ? `${n}, thanks` : 'Thanks'} a lot for the payment 🙏 Just drop your WhatsApp number here – our senior mentor team will get this fixed for you and verify everything with you.`,
+    ]),
+    hinglish: (n) => pick([
+      `${n ? `${n} ji, payment` : 'Payment'} ke liye bahut dhanyavaad 🙏 Apna WhatsApp number yahan share kar dijiye, humari senior mentor team aapki yeh problem solve karke sab kuch verify kar degi.`,
+      `Thank you${n ? ` ${n} ji` : ''}, payment ke liye 🙏 Bas apna WhatsApp number yahan daal dijiye, humari senior mentor team yeh issue theek karke aapke saath sab verify kar legi.`,
+    ]),
+    hindi: (n) => `${n ? `${n} जी, ` : ''}पेमेंट के लिए बहुत धन्यवाद 🙏 अपना WhatsApp नंबर यहाँ शेयर कर दीजिए, हमारी सीनियर मेंटर टीम आपकी यह समस्या ठीक करके सब कुछ वेरिफ़ाई कर देगी।`,
+  },
+  paidProblemHave: {
+    english: (n) => `Thank you so much for your payment${n ? `, ${n}` : ''} 🙏 We have your number, so our senior mentor team will sort this out and verify everything with you personally.`,
+    hinglish: (n) => `${n ? `${n} ji, payment` : 'Payment'} ke liye bahut dhanyavaad 🙏 Aapka number humare paas hai, humari senior mentor team yeh issue theek karke aapke saath sab verify kar legi.`,
+    hindi: (n) => `${n ? `${n} जी, ` : ''}पेमेंट के लिए बहुत धन्यवाद 🙏 आपका नंबर हमारे पास है, हमारी सीनियर मेंटर टीम यह समस्या ठीक करके आपके साथ सब कुछ वेरिफ़ाई कर लेगी।`,
+  },
   // after answering a buying problem (link not opening, EMI, payment failing…) – no number yet
   helpAsk: {
     english: () => pick([

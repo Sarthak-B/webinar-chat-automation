@@ -691,10 +691,12 @@ async function handle(sender, text) {
   if (!cfg.buyers && !pricingLocked() && PAID_NOW.test(text) && !OLD_PURCHASE.test(text)) {
     const have = hasNumber.has(sender);
     let msg = (have ? PAYMENT.paidHave : PAYMENT.paidAsk)[L3](fn);
-    // "payment done but the link/access isn't working" → answer the problem too
-    if (BUY_HELP.test(text) || /\b(access|login|not received|no (e-?mail|mail|access|link)|nahi mila|nhi mila|email nahi|mail nahi)\b/i.test(text)) {
+    // "payment done but the link/access isn't working" → answer the problem first, then thank them AND ask for the
+    // number so our senior mentor team can fix it (the number ask is always there – even if the AI is down)
+    if (BUY_HELP.test(text) || /\b(access|login|not received|no (e-?mail|mail|access|link)|nahi mila|nhi mila|email nahi|mail nahi|not working|issue|problem|error)\b/i.test(text)) {
       const d = await aiSlot(() => brain.decide({ text, hasNumber: true, askNow: false, situation: 'They say they have just paid and mention a problem. In ONE or TWO short sentences, help with the problem using FACTS only (no promises about what anyone will do). Do NOT thank them for the payment and do NOT ask for their number – we add that ourselves.', ...ctx() })).catch(() => ({}));
-      if (d && d.reply) msg = `${d.reply} ${msg}`;
+      const tail = (have ? PAYMENT.paidProblemHave : PAYMENT.paidProblemAsk)[L3](fn);
+      msg = d && d.reply ? `${d.reply} ${tail}` : tail;
     }
     enqueue({ prio: 1, text: msg, to: sender, kind: have ? 'REPLY' : 'NUMBER ASK', said: text, note: 'payment reported', onDone: (ok) => ok && record('NEEDS TEAM', sender, '', text, 'Says they have PAID – verify the payment and onboard them') });
     if (!have) noteAsk(sender);
@@ -715,7 +717,15 @@ async function handle(sender, text) {
       history.question();
       return;
     }
-    // AI down → the normal flow below (it retries and sends a holding reply)
+    // AI down → still never lose the lead: a short "we'll help you complete it" + the number ask (no number yet),
+    // and the team is alerted to answer the actual question
+    if (!have) {
+      const msg = { english: `Sorry for the trouble${fn ? `, ${fn}` : ''}. `, hinglish: `Dikkat ke liye sorry${fn ? ` ${fn} ji` : ''}. `, hindi: `असुविधा के लिए खेद है${fn ? ` ${fn} जी` : ''}। ` }[L3] + PAYMENT.helpAsk[L3]();
+      enqueue({ prio: 1, text: msg, to: sender, kind: 'NUMBER ASK', said: text, note: 'buying help · AI down', onDone: (ok) => ok && record('NEEDS TEAM', sender, '', text, 'Buying question while the AI was down – please answer it') });
+      noteAsk(sender); lastReplyTo.set(sender, Date.now()); history.question();
+      return;
+    }
+    // has a number → the normal flow below (AI retries, then a holding reply)
   }
   // "I want to talk to support / give me the mentor's number / call me" → the answer IS: share your number (or: we have it)
   if (!cfg.buyers && WANTS_CALL.test(text)) {
