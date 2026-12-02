@@ -1585,7 +1585,7 @@ function renderLaunch() {
   $('#sumMode').textContent = t ? modeName[S.mode] : '-';
   $('#sumPrice').textContent = isFifteen() ? 'No lock (buyers)' : S.priceUnlock ? `${fmtTime(S.priceUnlock)} (1h 15m in)` : '-';
   $('#sumTitle').textContent = t ? `${isFifteen() ? '15 Days · ' : ''}${t.name}` : 'Choose a tab to begin';
-  const w = launchWindow(); const now = Date.now(); const busy = !!S.pending || (S.active && ['queued', 'in_progress'].includes(S.active.status)) || (!isDemo() && sessionInfo().live); // also when only the sheet shows a live run
+  const w = launchWindow(); const now = Date.now(); const lastOwn = S.runs.find((x) => runKind(x) === S.webinar); const busy = !!S.pending || (S.active && ['queued', 'in_progress'].includes(S.active.status)) || (!isDemo() && sessionInfo().live && !(lastOwn && isStopped(lastOwn))); // also when only the sheet shows a live run
   let label = 'Launch the agent', note = 'Runs on GitHub Actions. You can stop it any time from here.', winLabel = 'Launch window', winText = '-', pct = 0, disabled = !t || !w;
   if (w) {
     if (S.armed) {
@@ -1697,8 +1697,8 @@ async function loadRuns() {
     }
     setPill('#pillGh', 'ok', 'GitHub connected');
     S.ghOk = true;
-    S.active = S.runs.find((r) => ACTIVE_ST.includes(r.status) && runKind(r) === S.webinar) || null;
-    S.otherActive = S.runs.filter((r) => ACTIVE_ST.includes(r.status) && runKind(r) !== S.webinar);
+    S.active = S.runs.find((r) => ACTIVE_ST.includes(r.status) && runKind(r) === S.webinar && !isStopped(r)) || null;
+    S.otherActive = S.runs.filter((r) => ACTIVE_ST.includes(r.status) && runKind(r) !== S.webinar && !isStopped(r));
     if (S.pending && ((S.active && new Date(S.active.created_at) >= S.pending.at - 60e3) || Date.now() - S.pending.at > 3 * 60e3)) S.pending = null;
     if (S.active && !isDemo()) S.jobs = (await gh(`${repo()}/actions/runs/${S.active.id}/jobs`)).jobs;
     else if (S.active) S.jobs = [{ steps: ['Set up job', 'Run actions/checkout@v4', 'Run actions/setup-node@v4', 'Run npm ci', 'Install Chromium', 'Restore Zoom session', 'Run agent', 'Save refreshed Zoom session', 'Wipe session file'].map((name, i) => ({ name, status: i < 6 ? 'completed' : i === 6 ? 'in_progress' : 'queued', conclusion: i < 6 ? 'success' : null, started_at: new Date(Date.now() - (30 - i * 2) * 60e3).toISOString() })) }];
@@ -1712,6 +1712,17 @@ function runTitle(r) { return r.display_title || r.name || 'Run'; }
 // Each webinar has its own agent lane – 15 Days, 10 Min Business and Faceless can run at the same time.
 const runKind = (r) => { const t = runTitle(r); return /15 Days/i.test(t) ? 'fifteen' : /faceless/i.test(t) ? 'faceless' : 'business'; };
 const ACTIVE_ST = ['queued', 'in_progress', 'waiting', 'pending', 'requested'];
+// Runs the team pressed Stop on: shown as stopped the same second, even while GitHub is still shutting the machine down.
+const STOPPED = (() => { try { return JSON.parse(sessionStorage.getItem('autopilot.stopped') || '{}'); } catch { return {}; } })();
+const isStopped = (r) => !!STOPPED[r.id];
+function rememberStop(r) { STOPPED[r.id] = Date.now(); try { sessionStorage.setItem('autopilot.stopped', JSON.stringify(STOPPED)); } catch { /* ignore */ } }
+// cancel = GitHub still runs the clean-up steps (can take a minute and blocks the next launch); force-cancel ends it now
+async function hardStop(id, waitMs = 10_000) {
+  await gh(`${repo()}/actions/runs/${id}/cancel`, { method: 'POST' }).catch(() => {});
+  await sleep(waitMs);
+  const r = await gh(`${repo()}/actions/runs/${id}`).catch(() => null);
+  if (r && r.status !== 'completed') await gh(`${repo()}/actions/runs/${id}/force-cancel`, { method: 'POST' }).catch(() => {});
+}
 // The moment Launch is pressed the dashboard shows the run as started – GitHub takes a few seconds to list it and
 // longer to give it a machine. S.pending bridges that gap until the real run (and its steps) appear.
 const STEP_NAMES = ['Set up job', 'Get the code', 'Set up Node', 'Install packages', 'Install Chromium', 'Restore Zoom session', 'Agent', 'Save refreshed Zoom session', 'Wipe session file'];
@@ -1724,14 +1735,15 @@ function renderOrb() {
   let state = 'idle', title = 'Idle', sub = 'No webinar agent running right now';
   if (S.armed) { state = 'armed'; title = 'Armed'; sub = `Auto-launches ${S.armed.tab} at ${fmtTime(new Date(S.armed.at))}`; }
   // Show a run that just failed (last 30 min) instead of silently going back to Idle
-  const last = !r && S.runs[0];
+  const last = !r && S.runs.find((x) => runKind(x) === S.webinar);
+  const lastEnd = last ? (STOPPED[last.id] || new Date(last.updated_at).getTime()) : 0;
   const recentFail = last && last.status === 'completed' && ['failure', 'timed_out', 'startup_failure'].includes(last.conclusion) && Date.now() - new Date(last.updated_at) < 30 * 60e3;
-  const recentStop = last && last.status === 'completed' && last.conclusion === 'cancelled' && Date.now() - new Date(last.updated_at) < 30 * 60e3;
-  if (recentStop) { title = 'Stopped'; sub = `${runTitle(last).replace(/^Webinar agent · /, '')} · stopped at ${fmtTime(new Date(last.updated_at))}`; }
+  const recentStop = last && (isStopped(last) || (last.status === 'completed' && last.conclusion === 'cancelled')) && Date.now() - lastEnd < 30 * 60e3;
+  if (recentStop) { title = 'Stopped'; sub = `${runTitle(last).replace(/^Webinar agent · /, '')} · stopped at ${fmtTime(new Date(lastEnd))}`; }
   if (recentFail) { state = 'failed'; title = 'Last run failed'; sub = `${runTitle(last).replace(/^Webinar agent · /, '')} · ${fmtTime(new Date(last.updated_at))} – open the run to see why`; }
   // GitHub not reachable from the dashboard? The sheet still shows a run in progress (START without STOP).
   const sess = !r && !isDemo() ? sessionInfo() : null;
-  if (sess && sess.live) {
+  if (sess && sess.live && !recentStop) {
     const st = agentStage(), tab = (sess.note.match(/tab="([^"]+)"/) || [])[1] || 'Webinar';
     if (st.stage === 'in') { state = 'live'; title = 'In the webinar'; sub = `${tab} · since ${fmtTime(st.since)} (from the sheet)`; }
     else { state = 'queued'; title = st.stage === 'reconnecting' ? 'Reconnecting…' : 'Waiting for the webinar'; sub = `${tab} · agent started ${fmtTime(sess.start)} (from the sheet)`; }
@@ -1966,7 +1978,10 @@ async function launch(e) {
     // one agent at a time: another device (or the sheet's automatic start) may have launched it already
     for (const st of ['in_progress', 'queued']) {
       const r = await gh(`${repo()}/actions/workflows/${encodeURIComponent(cfg.workflow)}/runs?status=${st}&per_page=20`).catch(() => null);
-      if (r && (r.workflow_runs || []).some((x) => runKind(x) === S.webinar)) { const x = new Error('already running'); x.already = true; throw x; }
+      const mine = (r?.workflow_runs || []).filter((x) => runKind(x) === S.webinar);
+      if (mine.some((x) => !isStopped(x))) { const x = new Error('already running'); x.already = true; throw x; }
+      // a stopped run still shutting down would make GitHub hold the new one in the queue – end it now
+      await Promise.all(mine.map((x) => gh(`${repo()}/actions/runs/${x.id}/force-cancel`, { method: 'POST' }).catch(() => {})));
     }
     await gh(`${repo()}/actions/workflows/${encodeURIComponent(cfg.workflow)}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: S.defaultBranch, inputs: { webinar: S.webinar, tab: S.tab.name, mode: S.mode, ...(directState().ok ? { direct_url: directValue() } : {}), ...($('#testNow').checked ? { test_from_now: 'true' } : {}), ...(startShift() ? { session_start: to12(S.sessionStart) } : {}), zoom_account: S.acct } }) });
   })();
@@ -2002,8 +2017,12 @@ async function stopRun() {
   if (!ok) return;
   try {
     if (isDemo()) { Demo.run.status = 'completed'; Demo.run.conclusion = 'cancelled'; Demo.run.updated_at = new Date().toISOString(); }
-    else await gh(`${repo()}/actions/runs/${run.id}/cancel`, { method: 'POST' });
-    toast('Stopping the agent…'); await sleep(1500); loadRuns();
+    else {
+      rememberStop(run); S.active = null; S.jobs = null; S.pending = null; // the page shows Stopped this second
+      renderOrb(); renderSteps(); renderLaunch();
+      hardStop(run.id).finally(() => loadRuns());
+    }
+    toast('Agent stopped – you can launch again right away'); loadRuns();
   } catch (e) { toast(e.message, true); }
 }
 
