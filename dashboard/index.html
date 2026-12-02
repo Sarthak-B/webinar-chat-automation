@@ -98,6 +98,21 @@ main,header,footer{position:relative;z-index:1}
 .btn.danger{background:rgba(255,107,91,.12);color:var(--red);border:1px solid rgba(255,107,91,.35)}
 .btn.danger:hover{background:var(--red);color:#0C0E13}
 .btn:disabled{opacity:.38;pointer-events:none}
+.pagebar{border-top:1px solid var(--line);background:rgba(12,14,19,.6)}
+.pagebar .wrap{display:flex;align-items:center;gap:6px;min-height:50px;flex-wrap:wrap}
+.pb-label{font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-right:6px}
+.pg{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:99px;border:1px solid var(--line2);background:transparent;color:var(--muted);font:600 13.5px/1 var(--body);cursor:pointer;transition:.2s}
+.pg small{font:500 11px/1 var(--mono);color:var(--dim)}
+.pg i{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.pg[data-w="business"] i{background:#D6F23C}.pg[data-w="fifteen"] i{background:#5EEAD4}.pg[data-w="faceless"] i{background:#C4B5FD}
+.pg:hover{color:var(--ink);border-color:var(--line3, #3a3f4b)}
+.pg.on{color:#0C0E13;background:var(--acid);border-color:var(--acid)}
+.pg.on small{color:rgba(12,14,19,.6)}.pg.on i{background:#0C0E13}
+.pg-new{display:inline-grid;place-items:center;width:26px;height:26px;margin:0 8px 0 -2px;border-radius:50%;color:var(--dim);text-decoration:none;font-size:13px}
+.pg-new:hover{color:var(--ink);background:var(--bg2)}
+.pb-hint{margin-left:auto;font-size:12px;color:var(--dim)}
+body[data-w="fifteen"]{--acid:#5EEAD4;--acid-soft:rgba(94,234,212,.12)}
+body[data-w="faceless"]{--acid:#C4B5FD;--acid-soft:rgba(196,181,253,.12)}
 .orb-also{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .linklike{background:none;border:0;padding:0;color:var(--acid);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .btn .livedot{display:none;width:9px;height:9px;border-radius:50%;background:#0C0E13;box-shadow:0 0 0 0 rgba(12,14,19,.5);animation:livepulse 1.6s infinite}
@@ -866,7 +881,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#top"><span class="mark"><i></i></span><span>Webinar Autopilot<small>FlexiFunnels · aEvent × Zoom</small></span></a>
+    <a class="brand" href="#top"><span class="mark"><i></i></span><span><b id="pageTitle">10 Min Business</b> · Autopilot<small>FlexiFunnels · aEvent × Zoom</small></span></a>
     <nav class="nav">
       <a href="#launch">Launch</a><a href="#live">Live</a><a href="#feed">Conversations</a><a href="#automations">Automations</a><a href="#history">History</a>
     </nav>
@@ -877,6 +892,16 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
       <span class="pill demo" id="pillDemo" hidden>DEMO</span>
     </div>
     <button class="icon-btn" data-open-settings aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+
+  <div class="pagebar" id="pagebar">
+    <div class="wrap">
+      <span class="pb-label">Webinar</span>
+      <button class="pg" data-w="business"><i></i>10 Min Business<small>7:30 PM · marketing@</small></button><a class="pg-new" data-w="business" target="_blank" rel="noopener" title="Open 10 Min Business in a new tab">↗</a>
+      <button class="pg" data-w="fifteen"><i></i>15 Days Challenge<small>Buyers · arman@</small></button><a class="pg-new" data-w="fifteen" target="_blank" rel="noopener" title="Open 15 Days Challenge in a new tab">↗</a>
+      <button class="pg" data-w="faceless"><i></i>Faceless<small>Sales · admin@</small></button><a class="pg-new" data-w="faceless" target="_blank" rel="noopener" title="Open Faceless in a new tab">↗</a>
+      <span class="pb-hint">Each webinar is its own page – open two in separate tabs to watch both.</span>
+    </div>
   </div>
 </header>
 
@@ -1235,7 +1260,13 @@ const WEBINARS = {
   faceless: { name: 'Build 8 Figure Business Faceless', join: 'https://sb.flexifunnels.com/faceless' },
   fifteen: { name: '15 Days First Sale Challenge', join: 'https://sb.flexifunnels.com/fifteendays' },
 };
-const S = { webinar: (() => { try { return (['fifteen', 'faceless'].includes(JSON.parse(localStorage.getItem('autopilot.webinar'))) ? JSON.parse(localStorage.getItem('autopilot.webinar')) : 'business'); } catch { return 'business'; } })(), conv: null, cfilter: 'questions', csearch: '', tabs: [], tab: null, mode: (() => { try { return JSON.parse(localStorage.getItem('autopilot.mode')) || 'dry'; } catch { return 'dry'; } })(), schedule: [], runs: [], active: null, jobs: null, log: [], logTotal: 0, numbers: [], numTotal: 0, workflows: [], wfRuns: {}, filter: 'all', armed: null, defaultBranch: 'main' };
+// Each webinar is its own page: ?w=business | fifteen | faceless on the dashboard URL. Two browser tabs can show two
+// webinars side by side – each tab remembers its own page (sessionStorage), the last one used is the default.
+const PAGES = ['business', 'fifteen', 'faceless'];
+const topWin = (() => { try { void window.top.location.href; return window.top; } catch { return window; } })();
+function pageFromUrl() { try { const w = new URLSearchParams(topWin.location.search).get('w') || new URLSearchParams(location.search).get('w'); return PAGES.includes(w) ? w : ''; } catch { return ''; } }
+function pageUrl(w) { try { const u = new URL(topWin.location.href); u.hash = ''; u.searchParams.set('w', w); return u.toString(); } catch { return `?w=${w}`; } }
+const S = { webinar: (() => { const u = pageFromUrl(); if (u) return u; try { const t = sessionStorage.getItem('autopilot.page'); if (PAGES.includes(t)) return t; } catch { /* ignore */ } try { return (['fifteen', 'faceless'].includes(JSON.parse(localStorage.getItem('autopilot.webinar'))) ? JSON.parse(localStorage.getItem('autopilot.webinar')) : 'business'); } catch { return 'business'; } })(), conv: null, cfilter: 'questions', csearch: '', tabs: [], tab: null, mode: (() => { try { return JSON.parse(localStorage.getItem('autopilot.mode')) || 'dry'; } catch { return 'dry'; } })(), schedule: [], runs: [], active: null, jobs: null, log: [], logTotal: 0, numbers: [], numTotal: 0, workflows: [], wfRuns: {}, filter: 'all', armed: null, defaultBranch: 'main' };
 
 // ---------- clock (parse "10:45:00 am" for today, same as the agent) ----------
 function parseClock(str, base = new Date()) {
@@ -1414,9 +1445,21 @@ function renderWebinar() {
   $('#directSub').textContent = `Paste a Zoom webinar link or ID to skip everything else. The agent joins that webinar right away with the ${isFifteen() ? '15 Days Challenge Zoom account' : S.webinar === 'faceless' ? 'Faceless (host) Zoom account, admin@,' : '10 Min Business (host) Zoom account'} and stays until it ends.`;
   renderDirect(); renderLaunch(); renderAcct();
 }
+function markPage() {
+  try { sessionStorage.setItem('autopilot.page', S.webinar); } catch { /* ignore */ }
+  try { topWin.history.replaceState(topWin.history.state, '', pageUrl(S.webinar)); } catch { /* ignore */ }
+  document.body.dataset.w = S.webinar;
+  const name = WEBINARS[S.webinar].name;
+  document.title = `${name} · Webinar Autopilot`;
+  try { if (topWin !== window) topWin.document.title = `${name} · Webinar Autopilot | FlexiFunnels`; } catch { /* ignore */ }
+  $$('#pagebar .pg').forEach((b) => b.classList.toggle('on', b.dataset.w === S.webinar));
+  $$('#pagebar .pg-new').forEach((a) => { a.href = pageUrl(a.dataset.w); });
+  const t = $('#pageTitle'); if (t) t.textContent = name;
+}
 async function switchWebinar(w) {
   if (w === S.webinar) return;
   S.webinar = w; store.set('autopilot.webinar', w);
+  markPage();
   S.tab = null; S.schedule = []; S.tabs = []; renderWebinar(); renderSchedule(); renderLaunch();
   // each webinar has its own Agent Log / Numbers – reload the live feed from the right sheet
   S.log = []; S.logTotal = 0; S.numbers = []; S.numTotal = 0; seenRows.clear(); firstPaint = true; ringPrimed = false; rung.clear(); alertPrimed = false; alerted.clear(); replyPrimed = false; replied.clear(); reviewPrimed = false; reviewed.clear();
@@ -1520,6 +1563,14 @@ function launchWindow() {
   const first = S.schedule[0].at.getTime(), last = S.schedule.at(-1).at.getTime();
   return { opens: first - LAUNCH_WINDOW_MIN * 60e3, first, last };
 }
+// today's auto-launch slot for the tab shown on this page (10 Min Business only) → { at: Date } or null
+function autoForToday() {
+  if (S.webinar !== 'business' || !S.tab || !AutoL.loaded) return null;
+  const dow = Number(new Date().toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short' }).replace(/Mon/, 1).replace(/Tue/, 2).replace(/Wed/, 3).replace(/Thu/, 4).replace(/Fri/, 5).replace(/Sat/, 6).replace(/Sun/, 7));
+  const sl = (AutoL.slots || []).find((x) => x.on && x.tab === S.tab.name && (!Array.isArray(x.days) || !x.days.length || x.days.includes(dow)) && (x.slot !== 'morning' || dow === 7 || (Array.isArray(x.days) && x.days.length)));
+  const at = sl && parseClock(sl.start);
+  return at ? { at, slot: sl } : null;
+}
 function renderLaunch() {
   const btn = $('#launchBtn'), t = S.tab;
   $('#sumTitle').textContent = t ? t.name : 'Choose a tab to begin';
@@ -1549,6 +1600,16 @@ function renderLaunch() {
     } else {
       winLabel = 'Today\'s chats are over'; winText = `${fmtTime(new Date(w.last))}<small>last chat</small>`; label = 'Launch anyway (test)';
       note = 'Every chat in this tab is in the past, so it will join, skip them all and leave. Useful only to test the login.';
+    }
+  }
+  // 10 Min Business: when today's auto launch covers this tab, say so on the button – it starts by itself
+  const auto = autoForToday();
+  if (auto && !busy && !S.armed && w && now < w.last && !$('#testNow')?.checked && !directState().on) {
+    const at = auto.at;
+    if (now < at.getTime() + 30 * 60e3) {
+      disabled = false;
+      label = now < at.getTime() ? `Auto-starts at ${fmtTime(at)} · start now instead` : 'Auto start is launching… · start now instead';
+      note = now < at.getTime() ? `Auto launch is on: the agent starts by itself at ${fmtTime(at)} (${countdown(at - now)}). You don't need to press anything – press only to start it earlier.` : 'Auto launch should be starting the agent now – press only if nothing shows in Live within 2 minutes.';
     }
   }
   const d = directState();
@@ -2033,7 +2094,8 @@ async function syncLiveRun() {
   const tab = (String(info.note).match(/tab="([^"]+)"/) || [])[1];
   // the live tab belongs to another webinar card (e.g. Faceless is open while 10 Min Business runs) → switch once
   const owner = !tab ? '' : /faceless/i.test(tab) ? 'faceless' : /\bday\s*\d+/i.test(tab) ? 'fifteen' : 'business';
-  if (owner && owner !== S.webinar && liveSwitched !== `${todayStr()}|${hhmm(info.start)}|${tab}`) {
+  if (owner && owner !== S.webinar) return; // pages are fixed per webinar – never jump to another webinar's page
+  if (false) {
     liveSwitched = `${todayStr()}|${hhmm(info.start)}|${tab}`;
     liveSyncBusy = true;
     try { await switchWebinar(owner); } finally { liveSyncBusy = false; }
@@ -2934,10 +2996,10 @@ const slotFor = (tabName) => (/\b11\s*(:00\s*)?am\b/i.test(tabName || '') ? 'mor
 const to24 = (t) => { const m = String(t || '').match(/^(\d{1,2})[:.](\d{2})\s*(am|pm)?$/i); if (!m) return ''; let h = +m[1]; if (m[3]) h = (h % 12) + (/pm/i.test(m[3]) ? 12 : 0); return `${String(h).padStart(2, '0')}:${m[2]}`; };
 const to12 = (t) => { const [h, m] = String(t).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; };
 async function loadAuto() {
-  if (isDemo()) { AutoL.slots = [{ slot: 'evening', tab: 'Variant 4 – 7:30 PM', mode: 'full', on: true, start: '7:00 PM', account: 'marketing', days: [2, 3, 4, 7] }]; AutoL.timers = true; AutoL.loaded = true; return renderAuto(); }
+  if (isDemo()) { AutoL.slots = [{ slot: 'evening', tab: 'Variant 4 – 7:30 PM', mode: 'full', on: true, start: '7:00 PM', account: 'marketing', days: [2, 3, 4, 7] }]; AutoL.timers = true; AutoL.loaded = true; renderLaunch(); return renderAuto(); }
   try { const r = await feed({ action: 'autoget' }); if (r.error) throw new Error(r.error); AutoL.slots = r.slots || []; AutoL.timers = !!r.timers; AutoL.err = ''; }
   catch (e) { AutoL.err = /unknown action/i.test(e.message) ? 'old' : e.message; }
-  AutoL.loaded = true; renderAuto();
+  AutoL.loaded = true; renderAuto(); renderLaunch();
 }
 // "on Tue, Wed, Thu & Sun" / "every Sunday" / "every day" – from the days the Apps Script reports for the slot
 function daysText(cur, slot) {
@@ -3042,6 +3104,7 @@ let timers = [];
 async function boot() {
   timers.forEach((t) => (t && t.worker ? t.worker.terminate() : clearInterval(t))); timers = [];
   document.body.classList.toggle('is-demo', isDemo()); $('#pillDemo').hidden = !isDemo();
+  markPage();
   // show the checklist straight away (lights start grey 'Checking…' and turn green live) – once per visit, after the password
   if (!Gate.seenThisVisit && $('#lock').hidden) { Gate.seenThisVisit = true; showGate(); }
   S.log = []; S.logTotal = 0; S.numbers = []; S.numTotal = 0; H.list = []; H.loadedFor = null; seenRows.clear(); firstPaint = true;
@@ -3115,6 +3178,7 @@ $('#clearNumbers').addEventListener('click', () => clearData('numbers'));
 $('#clearHistory').addEventListener('click', () => clearData('history'));
 $('#clearAll').addEventListener('click', () => clearData('all'));
 $$('#webinarSeg .opt').forEach((b) => b.addEventListener('click', () => switchWebinar(b.dataset.webinar)));
+$$('#pagebar .pg').forEach((b) => b.addEventListener('click', () => { switchWebinar(b.dataset.w); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
 renderSoundBtn();
 $('#soundBtn').addEventListener('click', () => {
   store.set('autopilot.sound', !soundOn()); renderSoundBtn(); unlockAudio();
