@@ -156,3 +156,23 @@ export function parseFifteen(rows, startClock = '7:00 PM', baseDate = new Date()
   items.skipped = skipped;
   return items.sort((a, b) => a.at - b.at);
 }
+
+// 15 Days: the Telegram group link and the "SB Doers" group link, taken from the day tab itself (any cell).
+// A link counts as Telegram if it is a t.me / telegram link, or sits in a cell that talks about Telegram;
+// as SB Doers if its cell mentions "doers". Change a link in the sheet and the agent uses the new one.
+export function findCommunityLinks(rows = []) {
+  const urlRe = /(https?:\/\/[^\s"'<>)]+|\bt\.me\/[^\s"'<>)]+)/gi;
+  const clean = (u) => (/^https?:/i.test(u) ? u : `https://${u}`).replace(/[.,!?;:]+$/, '');
+  let telegram = '', doers = '';
+  for (const r of rows) for (const c of r || []) {
+    const cell = String(c ?? '');
+    const urls = cell.match(urlRe) || [];
+    for (const u0 of urls) {
+      const u = clean(u0);
+      if (/doers/i.test(cell)) { if (!doers) doers = u; continue; }
+      if (!telegram && (/t\.me\/|telegram/i.test(u) || /telegram/i.test(cell))) telegram = u;
+    }
+  }
+  if (doers && doers === telegram) doers = '';
+  return { telegram, doers };
+}

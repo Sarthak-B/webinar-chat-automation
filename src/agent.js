@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import { loadConfig } from './config.js';
 import { Sheet, SheetLogger } from './sheets.js';
-import { parseFifteen, startDate, isDayTab, parseSchedule, parseReplies, parseObjections, parseNumberBank, parseSessionStart, isPricingChat } from './schedule.js';
-import { Brain, FALLBACK, PAYMENT, findPhone, isTrivial, needsReply, stripQuote, PROBLEM_WORDS, firstName, asksForNumber, detectLang, mentionsPrice } from './brain.js';
+import { parseFifteen, startDate, isDayTab, parseSchedule, parseReplies, parseObjections, parseNumberBank, parseSessionStart, isPricingChat, findCommunityLinks } from './schedule.js';
+import { Brain, FALLBACK, PAYMENT, COMMUNITY, findPhone, isTrivial, needsReply, stripQuote, PROBLEM_WORDS, firstName, asksForNumber, detectLang, mentionsPrice } from './brain.js';
 import { Zoom } from './zoom.js';
 import { ChatSync } from './chatsync.js';
 import { History } from './history.js';
@@ -146,6 +146,24 @@ log(`Loaded ${replies.length} reply facts, ${objections.length} objection lines,
 
 const first = await readSchedule();
 const scheduleRows = first.rows;
+// 15 Days: Telegram + SB Doers links from the day tab (fallback: the Attendee Replies tab)
+const community = cfg.buyers ? findCommunityLinks(scheduleRows) : { telegram: '', doers: '' };
+if (cfg.buyers && (!community.telegram || !community.doers)) {
+  const more = findCommunityLinks(await schedSheet.read(cfg.repliesTab).catch(() => []));
+  community.telegram ||= more.telegram; community.doers ||= more.doers;
+}
+if (cfg.buyers) log(community.telegram ? `Community invite on every answer → Telegram ${community.telegram}${community.doers ? ` · SB Doers ${community.doers}` : ' · SB Doers (no link found – mentioned by name)'}` : 'No Telegram link found in the day tab – answers go out without the Telegram invite');
+const invited = new Map(); // name → how many Telegram invites sent
+// add the Telegram / SB Doers invite to a 15 Days answer (full the first 2 times, then the short version)
+function withCommunity(reply, sender, lang, kind = 'answer') {
+  if (!cfg.buyers || !community.telegram) return reply;
+  const L = ['hinglish', 'hindi'].includes(lang) ? lang : 'english';
+  const n = invited.get(sender) || 0;
+  invited.set(sender, n + 1);
+  const r = String(reply || '').replace(/https?:\/\/\S+|\bt\.me\/\S+/gi, '').replace(/\s{2,}/g, ' ').trim(); // the AI never adds its own links
+  const tail = kind === 'issue' ? COMMUNITY.issue[L](community.telegram) : n < 2 ? COMMUNITY.full[L](community.telegram, community.doers) : COMMUNITY.short[L](community.telegram);
+  return r ? `${r} ${tail}` : tail;
+}
 let schedule = first.items;
 if (!schedule.length) throw new Error(`No timed chats found in "${cfg.scheduleTab}"`);
 log(`"${cfg.scheduleTab}": ${schedule.length} timed chats, ${clock(schedule[0].at)} → ${clock(schedule.at(-1).at)}${schedule.skipped ? ` · ${schedule.skipped} non-chat rows (Poll/Q&A…) left out` : ''}`);
@@ -484,7 +502,7 @@ async function retryAfterAiFail(sender, text, lang, askNow, ctx) {
   if (lastReplyTo.has(sender) && Date.now() - lastReplyTo.get(sender) < 60_000) return; // answered meanwhile (e.g. by the team)
   const d = await aiSlot(() => brain.decide({ text, hasNumber: hasNumber.has(sender), askNow, ...ctx() })).catch(() => ({}));
   if (d && (d.action === 'reply' || d.action === 'escalate') && d.reply) {
-    enqueue({ prio: 2, text: d.reply, to: sender, kind: 'REPLY', said: text, note: `${lang} · after AI retry`, qa: { name: sender, lang, question: text, status: 'Answered' } });
+    enqueue({ prio: 2, text: withCommunity(d.reply, sender, lang), to: sender, kind: 'REPLY', said: text, note: `${lang} · after AI retry`, qa: { name: sender, lang, question: text, status: 'Answered' } });
     lastReplyTo.set(sender, Date.now());
     log(`AI retry worked for ${sender}`);
     return;
@@ -493,7 +511,7 @@ async function retryAfterAiFail(sender, text, lang, askNow, ctx) {
   const L = ['hinglish', 'hindi'].includes(lang) ? lang : 'english';
   const help = (FALLBACK.help[L] || FALLBACK.help.english)(n);
   const invite = !cfg.buyers && !numberLocked() && !hasNumber.has(sender) && askNow ? ' ' + (FALLBACK.ask[L] || FALLBACK.ask.english)('') : '';
-  enqueue({ prio: 2, text: help + invite, to: sender, kind: 'REPLY', said: text, note: `${lang} · holding reply – AI was down, team follows up` });
+  enqueue({ prio: 2, text: cfg.buyers && community.telegram ? withCommunity('', sender, lang, 'issue') : help + invite, to: sender, kind: 'REPLY', said: text, note: `${lang} · holding reply – AI was down, team follows up` });
   if (invite) noteAsk(sender);
   lastReplyTo.set(sender, Date.now());
   log(`AI still down – sent a holding reply to ${sender}`);
@@ -814,7 +832,7 @@ async function handle(sender, text) {
     history.question();
     const check = d.action === 'escalate' ? `needs a person – ${String(d.reason || '').slice(0, 100)}` : d.from_facts === false ? 'general answer – not from the sheet' : '';
     enqueue({
-      prio: 2, text: d.reply, to: sender, kind: 'REPLY', said: text, note: lang, qa: { name: sender, lang, question: text, status: 'Answered' },
+      prio: 2, text: withCommunity(d.reply, sender, lang, d.action === 'escalate' ? 'issue' : 'answer'), to: sender, kind: 'REPLY', said: text, note: lang, qa: { name: sender, lang, question: text, status: 'Answered' },
       onDone: check ? (ok) => ok && record('REVIEW', sender, d.reply, text, `Check this reply once (${check}) – send a better one from the dashboard if needed`) : undefined,
     });
     if (!cfg.buyers && !numberLocked() && asksForNumber(d.reply)) noteAsk(sender);
@@ -829,6 +847,7 @@ async function handle(sender, text) {
     // No question is left without an answer: AI down/busy → ask it once more in 45 s; still nothing → a short
     // holding reply (and the dashboard alert above stays, so the team can follow up properly).
     if (aiFailed) setTimeout(() => retryAfterAiFail(sender, text, lang, askNow, ctx).catch((e) => log('AI retry failed:', e.message)), 45_000);
+    else if (cfg.buyers && community.telegram) { enqueue({ prio: 2, text: withCommunity('', sender, lang, 'issue'), to: sender, kind: 'REPLY', said: text, note: `${lang} · sent to Telegram for the team` }); lastReplyTo.set(sender, Date.now()); }
   } else if (d.safe_to_ask !== false && !phone && cfg.numberNudges && !cfg.buyers) {
     await aiSlot(() => askForNumber(sender, text, 'chatting, no number yet'));
   }
