@@ -480,8 +480,26 @@ Respond with JSON only.`;
       .join('\n');
   }
 
+  // HARD RULE: a reply only ever names the person it goes to. Any other attendee's name the AI mixed in
+  // (from the chat context) is swapped for the recipient's first name – never "Ji Arush" to Vijendra.
+  #onlyTheirName(r, sender) {
+    this.seenNames = this.seenNames || new Map();
+    const mine = firstName(sender) || '';
+    const own = new Set(String(sender || '').toLowerCase().split(/\s+/).filter(Boolean));
+    for (const w of String(sender || '').split(/\s+/)) if (w.length >= 3) this.seenNames.set(w.toLowerCase(), w);
+    const COMMON = /^(sir|mam|madam|team|good|yes|ok|okay|hello|thanks|thank|please|support|admin|host|everyone|india|guest|user|the|and|you|bhai|mentor|mentors|senior|flexifunnels|flexigenie|telegram|zoom|saurabh|bhatnagar|kumar|singh|day|days|challenge|group|link|sale|first)$/i;
+    for (const [low, nm] of this.seenNames) {
+      if (own.has(low) || COMMON.test(low)) continue;
+      const re = new RegExp(`(?<![\\p{L}\\d])${nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'giu');
+      if (re.test(r)) r = r.replace(re, mine).replace(/\s+([,.!?])/g, '$1').replace(/,\s*,/g, ',').replace(/^\s*,\s*/, '').replace(/\s{2,}/g, ' ').trim();
+    }
+    return r;
+  }
+
   #guard(reply, { hasNumber, lang, sender, needsAsk = true, pricingLocked = false, numberLocked = false }) {
     let r = teamVoice(humanize(String(reply || '').trim()));
+    if (!r) return null;
+    r = this.#onlyTheirName(r, sender);
     if (!r) return null;
     // HARD RULE: no number ask (not even a hint) before 1 hour into the session – drop those sentences.
     if (numberLocked && asksForNumber(r)) {

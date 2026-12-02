@@ -798,6 +798,21 @@ export class Zoom {
   // Picks who the next message goes to: null = everyone, otherwise an attendee's display name.
   // Zoom's "to:" dropdown has changed markup many times, so the option is found by its visible text
   // (anywhere in the open dropdown, not in the chat messages) instead of a fixed class name.
+  // Does the chat's "to:" label name exactly this attendee? (no substring matches: "Raj" ≠ "Rajesh Kumar").
+  // A label Zoom cut short with "…" counts only when at least 10 letters of the name are showing.
+  static sameName(label, name) {
+    const n = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').replace(/^(send )?to\s*:?\s*/, '').replace(/\s*\((attendee|panelist|host|co-host|privately|direct message)\)\s*/g, ' ').replace(/\s+(privately|direct message)$/, '').trim();
+    const a = n(label), b = n(name);
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const cut = a.match(/^(.*?)(…|\.\.\.)$/);
+    return !!cut && cut[1].trim().length >= 10 && b.startsWith(cut[1].trim());
+  }
+  async receiverIs(name) {
+    const label = await this.receiverLabel();
+    return { label, ok: Zoom.sameName(label, name) };
+  }
+
   async setReceiver(name) {
     // 1st choice: click the attendee's blue name on their latest chat message – Zoom then switches
     // "to:" to that person directly (no dropdown, no search).
@@ -837,16 +852,15 @@ export class Zoom {
     await loc.click({ timeout: 3000 }).catch(() => {});
     await this.page.waitForTimeout(500);
     // check the "to:" now shows the name (if it can't be read, trust the click)
-    const label = await first(ui, SEL.receiverButton);
-    const text = label ? ((await label.innerText().catch(() => '')) || '').toLowerCase() : '';
-    if (!text || text.includes(name.toLowerCase())) return true;
+    // Zoom's chat list re-uses its rows while it scrolls, so a click can land on a different person's name:
+    // accept this way only when "to:" can be read and shows exactly this attendee (else the dropdown is used).
+    if ((await this.receiverIs(name)).ok) return true;
     // clicking the name may open a small menu (e.g. "Chat privately") – pick that option
     const opt = ui.locator('text=/^(chat|message|reply)( privately)?$/i').first();
     if (await opt.isVisible().catch(() => false)) {
       await opt.click().catch(() => {});
       await this.page.waitForTimeout(400);
-      const t2 = label ? ((await label.innerText().catch(() => '')) || '').toLowerCase() : '';
-      if (!t2 || t2.includes(name.toLowerCase())) return true;
+      if ((await this.receiverIs(name)).ok) return true;
     }
     await this.page.keyboard.press('Escape').catch(() => {});
     return false;
@@ -1027,7 +1041,7 @@ export class Zoom {
       .catch(() => {});
   }
 
-  async typeAndSend(text) {
+  async typeAndSend(text, to = null) {
     let box = await first(this.root, SEL.chatInput);
     if (!box) throw new Error('chat input not found');
     try {
@@ -1045,6 +1059,14 @@ export class Zoom {
     for (let i = 0; i < lines.length; i++) {
       if (i) await this.page.keyboard.press('Shift+Enter');
       if (lines[i]) await this.page.keyboard.insertText(lines[i]);
+    }
+    // last look before Enter: "to:" must still be this attendee – otherwise wipe the typed text and don't send
+    if (to) {
+      const chk = await this.receiverIs(to);
+      if (chk.label && !chk.ok) {
+        await box.fill('').catch(async () => { await this.page.keyboard.press('ControlOrMeta+A'); await this.page.keyboard.press('Backspace'); });
+        throw new Error(`"to:" changed to "${chk.label}" while typing for ${to} – private reply NOT sent (wrong-person guard)`);
+      }
     }
     await this.page.keyboard.press('Enter');
     await this.page.waitForTimeout(300);
@@ -1080,13 +1102,18 @@ export class Zoom {
         await this.#hold(false);
       }
       await this.scrollChatToBottom(); // back to the newest messages straight away – "to:" stays selected
-      const label = await this.receiverLabel();
-      if (label && !label.toLowerCase().includes(to.toLowerCase())) {
+      let chk = await this.receiverIs(to);
+      if (chk.label && !chk.ok) { // wrong person selected: one more try through the dropdown, then give up
+        await this.#hold(true);
+        try { await this.setReceiverFromList(to).catch(() => {}); } finally { await this.#hold(false); }
+        chk = await this.receiverIs(to);
+      }
+      if (chk.label && !chk.ok) {
         await this.ensureEveryone();
-        throw new Error(`"to:" shows "${label}" instead of ${to} – private reply not sent`);
+        throw new Error(`"to:" shows "${chk.label}" instead of ${to} – private reply NOT sent (wrong-person guard)`);
       }
       try {
-        await this.typeAndSend(text);
+        await this.typeAndSend(text, to);
       } finally {
         await this.scrollChatToBottom();
         if (!(await this.ensureEveryone())) throw new Error('sent privately, but could NOT switch "to:" back to Everyone');
