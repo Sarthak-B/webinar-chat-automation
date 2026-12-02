@@ -609,6 +609,7 @@ const langOf = (name) => person(name).lang || 'english';
 // Saved the moment the number appears in chat (not when the thank-you goes out), so it shows up right away.
 const savedNumbers = new Set();
 const thankedNumbers = new Set();
+const reconfirmed = new Map(); // sender → when we last confirmed a number they typed again
 const hasNumber = new Set(); // attendee names who have shared a number
 // numbers already saved today (by an earlier run of the same webinar) – never saved, chimed or asked again
 if (!cfg.buyers) {
@@ -725,6 +726,19 @@ async function handle(sender, text) {
   }
   const fn = firstName(sender);
   const L3 = ['hinglish', 'hindi'].includes(lang) ? lang : 'english';
+  // They typed a number we ALREADY have (again, or after an earlier "EMI 98…") – never leave it unanswered:
+  // a short "got it, it's with our senior mentors" (once per 10 min per person, no AI needed).
+  if (phone && !cfg.buyers && thankedNumbers.has(phone) && (isTrivial(rest) || !needsReply(rest)) && Date.now() - (reconfirmed.get(sender) || 0) > 10 * 60_000) {
+    reconfirmed.set(sender, Date.now());
+    const msg = {
+      english: `Got it${fn ? `, ${fn}` : ''} – thank you! Your number ${phone} is with our senior mentor team, they'll call you shortly.`,
+      hinglish: `Mil gaya${fn ? ` ${fn} ji` : ''}, thank you! Aapka number ${phone} humari senior mentor team ke paas hai, wo aapko jaldi call karenge.`,
+      hindi: `मिल गया${fn ? ` ${fn} जी` : ''}, धन्यवाद! आपका नंबर ${phone} हमारी सीनियर मेंटर टीम के पास है, वे आपको जल्दी कॉल करेंगे।`,
+    }[L3];
+    enqueue({ prio: 1, text: msg, to: sender, kind: 'REPLY', said: text, note: 'number shared again – confirmed' });
+    lastReplyTo.set(sender, Date.now());
+    return;
+  }
   // AFTER THE PITCH – someone says they've paid: thank + welcome them, and ask for the number so our senior mentor
   // team can verify everything (or confirm we have it). The team gets an alert to verify the payment.
   if (!cfg.buyers && !pricingLocked() && PAID_NOW.test(text) && !OLD_PURCHASE.test(text)) {
