@@ -728,7 +728,7 @@ async function handle(sender, text) {
   const L3 = ['hinglish', 'hindi'].includes(lang) ? lang : 'english';
   // They typed a number we ALREADY have (again, or after an earlier "EMI 98…") – never leave it unanswered:
   // a short "got it, it's with our senior mentors" (once per 10 min per person, no AI needed).
-  if (phone && !cfg.buyers && thankedNumbers.has(phone) && (isTrivial(rest) || !needsReply(rest)) && Date.now() - (reconfirmed.get(sender) || 0) > 10 * 60_000) {
+  if (phone && !cfg.buyers && (thankedNumbers.has(phone) || thankedNumbers.has(String(phone).slice(-10))) && (isTrivial(rest) || !needsReply(rest)) && Date.now() - (reconfirmed.get(sender) || 0) > 10 * 60_000) {
     reconfirmed.set(sender, Date.now());
     const msg = {
       english: `Got it${fn ? `, ${fn}` : ''} – thank you! Your number ${phone} is with our senior mentor team, they'll call you shortly.`,
