@@ -344,10 +344,13 @@ function slotDays(r) {
 }
 function runsToday(r, dow) { return slotDays(r).indexOf(dow) >= 0; }
 function autoStart(r) {
-  // never two agents at once: skip if a webinar run is already queued or running (e.g. launched by hand)
+  // never two agents in the SAME webinar: skip only if a 10 Min Business run is already queued or running (e.g.
+  // launched by hand). A 15 Days or Faceless agent running at the same time is fine – they have their own lanes.
   for (const status of ['in_progress', 'queued']) {
-    const x = github('GET', '/repos/' + REPO + '/actions/workflows/webinar-agent.yml/runs?status=' + status + '&per_page=1');
-    if (x.status === 200 && x.data && x.data.total_count > 0) { Logger.log('A webinar run is already ' + status + ' – not starting another'); return true; }
+    const x = github('GET', '/repos/' + REPO + '/actions/workflows/webinar-agent.yml/runs?status=' + status + '&per_page=20');
+    const runs = (x.status === 200 && x.data && x.data.workflow_runs) || [];
+    const same = runs.filter(function (w) { const t = String(w.display_title || w.name || ''); return !/15 Days/i.test(t) && !/faceless/i.test(t); });
+    if (same.length) { Logger.log('A 10 Min Business run is already ' + status + ' – not starting another'); return true; }
   }
   const res = github('POST', '/repos/' + REPO + '/actions/workflows/webinar-agent.yml/dispatches', JSON.stringify({
     ref: 'main',

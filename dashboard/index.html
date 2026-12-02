@@ -98,6 +98,8 @@ main,header,footer{position:relative;z-index:1}
 .btn.danger{background:rgba(255,107,91,.12);color:var(--red);border:1px solid rgba(255,107,91,.35)}
 .btn.danger:hover{background:var(--red);color:#0C0E13}
 .btn:disabled{opacity:.38;pointer-events:none}
+.orb-also{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.linklike{background:none;border:0;padding:0;color:var(--acid);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .btn .livedot{display:none;width:9px;height:9px;border-radius:50%;background:#0C0E13;box-shadow:0 0 0 0 rgba(12,14,19,.5);animation:livepulse 1.6s infinite}
 .btn.running .livedot{display:inline-block}
 .btn.running.starting .livedot{animation-duration:.8s}
@@ -897,6 +899,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
         <div class="orb-meta">
           <div class="state" id="orbState">Idle</div>
           <div class="sub" id="orbSub">No webinar agent running right now</div>
+          <div class="orb-also" id="orbAlso" hidden></div>
           <div class="clock" id="orbClock">--:--:--</div>
         </div>
         <div class="orb-actions" id="orbActions"></div>
@@ -1417,7 +1420,7 @@ async function switchWebinar(w) {
   S.tab = null; S.schedule = []; S.tabs = []; renderWebinar(); renderSchedule(); renderLaunch();
   // each webinar has its own Agent Log / Numbers – reload the live feed from the right sheet
   S.log = []; S.logTotal = 0; S.numbers = []; S.numTotal = 0; seenRows.clear(); firstPaint = true; ringPrimed = false; rung.clear(); alertPrimed = false; alerted.clear(); replyPrimed = false; replied.clear(); reviewPrimed = false; reviewed.clear();
-  loadFeed();
+  loadFeed(); S.pending = null; loadRuns();
   $('#tabsGrid').innerHTML = '<div class="empty">Loading…</div>';
   await loadTabs();
   const last = store.get(`autopilot.lastTab.${S.webinar}`, null);
@@ -1555,7 +1558,7 @@ function renderLaunch() {
     else { disabled = true; note = 'Fix the direct Zoom link (or clear it) to launch.'; }
   }
   const starting = (!!S.pending && !S.active) || (S.active && S.active.status === 'queued');
-  if (busy) { disabled = false; label = starting ? 'Agent is starting… · watch live' : 'Agent is running · watch live'; note = 'The agent is live in the webinar. Only one agent runs at a time – to launch a different one, stop this run from the status card first.'; }
+  if (busy) { disabled = false; label = starting ? 'Agent is starting… · watch live' : 'Agent is running · watch live'; note = `The ${WEBINARS[S.webinar].name} agent is live. Each webinar has its own agent – switch the webinar card above to launch another one at the same time.`; }
   try { renderAuto(true); } catch { }
   btn.disabled = disabled;
   if (!btn.querySelector('.livedot')) btn.insertAdjacentHTML('afterbegin', '<i class="livedot"></i>');
@@ -1628,17 +1631,21 @@ async function loadRuns() {
     }
     setPill('#pillGh', 'ok', 'GitHub connected');
     S.ghOk = true;
-    S.active = S.runs.find((r) => ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(r.status)) || null;
+    S.active = S.runs.find((r) => ACTIVE_ST.includes(r.status) && runKind(r) === S.webinar) || null;
+    S.otherActive = S.runs.filter((r) => ACTIVE_ST.includes(r.status) && runKind(r) !== S.webinar);
     if (S.pending && ((S.active && new Date(S.active.created_at) >= S.pending.at - 60e3) || Date.now() - S.pending.at > 3 * 60e3)) S.pending = null;
     if (S.active && !isDemo()) S.jobs = (await gh(`${repo()}/actions/runs/${S.active.id}/jobs`)).jobs;
     else if (S.active) S.jobs = [{ steps: ['Set up job', 'Run actions/checkout@v4', 'Run actions/setup-node@v4', 'Run npm ci', 'Install Chromium', 'Restore Zoom session', 'Run agent', 'Save refreshed Zoom session', 'Wipe session file'].map((name, i) => ({ name, status: i < 6 ? 'completed' : i === 6 ? 'in_progress' : 'queued', conclusion: i < 6 ? 'success' : null, started_at: new Date(Date.now() - (30 - i * 2) * 60e3).toISOString() })) }];
     else S.jobs = null;
-    S.lastRun = !S.active && !isDemo() ? S.runs.find((x) => x.status === 'completed') || null : null;
+    S.lastRun = !S.active && !isDemo() ? S.runs.find((x) => x.status === 'completed' && runKind(x) === S.webinar) || null : null;
     if (S.lastRun && S.lastRunId !== S.lastRun.id) { S.lastRunId = S.lastRun.id; try { S.lastJobs = (await gh(`${repo()}/actions/runs/${S.lastRun.id}/jobs`)).jobs; } catch { S.lastJobs = null; } }
   } catch (e) { S.ghOk = false; setPill('#pillGh', 'bad', e.message); }
   renderOrb(); renderSteps(); renderHistory(); renderLaunch();
 }
 function runTitle(r) { return r.display_title || r.name || 'Run'; }
+// Each webinar has its own agent lane – 15 Days, 10 Min Business and Faceless can run at the same time.
+const runKind = (r) => { const t = runTitle(r); return /15 Days/i.test(t) ? 'fifteen' : /faceless/i.test(t) ? 'faceless' : 'business'; };
+const ACTIVE_ST = ['queued', 'in_progress', 'waiting', 'pending', 'requested'];
 // The moment Launch is pressed the dashboard shows the run as started – GitHub takes a few seconds to list it and
 // longer to give it a machine. S.pending bridges that gap until the real run (and its steps) appear.
 const STEP_NAMES = ['Set up job', 'Get the code', 'Set up Node', 'Install packages', 'Install Chromium', 'Restore Zoom session', 'Agent', 'Save refreshed Zoom session', 'Wipe session file'];
@@ -1663,6 +1670,9 @@ function renderOrb() {
     if (st.stage === 'in') { state = 'live'; title = 'In the webinar'; sub = `${tab} · since ${fmtTime(st.since)} (from the sheet)`; }
     else { state = 'queued'; title = st.stage === 'reconnecting' ? 'Reconnecting…' : 'Waiting for the webinar'; sub = `${tab} · agent started ${fmtTime(sess.start)} (from the sheet)`; }
   }
+  const also = (S.otherActive || []).map((x) => `${WEBINARS[runKind(x)]?.name || 'Agent'} · ${runTitle(x).replace(/^Webinar agent · (15 Days · )?/, '')}`);
+  const alsoEl = $('#orbAlso');
+  if (alsoEl) { alsoEl.hidden = !also.length; alsoEl.innerHTML = also.length ? `Also running: ${also.map((t, i) => `<button class="linklike" data-w="${runKind(S.otherActive[i])}">${esc(t)}</button>`).join(' · ')}` : ''; alsoEl.querySelectorAll('button').forEach((b) => { b.onclick = () => switchWebinar(b.dataset.w); }); }
   if (!r && S.pending) { state = 'queued'; title = 'Starting…'; sub = `${S.pending.title} · launch sent ${fmtTime(new Date(S.pending.at))}, GitHub is picking it up`; }
   if (r) {
     const name = runTitle(r).replace(/^Webinar agent · /, '');
@@ -1889,8 +1899,8 @@ async function launch(e) {
     if (isDemo()) { await sleep(800); return; }
     // one agent at a time: another device (or the sheet's automatic start) may have launched it already
     for (const st of ['in_progress', 'queued']) {
-      const r = await gh(`${repo()}/actions/workflows/${encodeURIComponent(cfg.workflow)}/runs?status=${st}&per_page=1`).catch(() => null);
-      if (r && r.total_count > 0) { const x = new Error('already running'); x.already = true; throw x; }
+      const r = await gh(`${repo()}/actions/workflows/${encodeURIComponent(cfg.workflow)}/runs?status=${st}&per_page=20`).catch(() => null);
+      if (r && (r.workflow_runs || []).some((x) => runKind(x) === S.webinar)) { const x = new Error('already running'); x.already = true; throw x; }
     }
     await gh(`${repo()}/actions/workflows/${encodeURIComponent(cfg.workflow)}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: S.defaultBranch, inputs: { webinar: S.webinar, tab: S.tab.name, mode: S.mode, ...(directState().ok ? { direct_url: directValue() } : {}), ...($('#testNow').checked ? { test_from_now: 'true' } : {}), ...(startShift() ? { session_start: to12(S.sessionStart) } : {}), zoom_account: S.acct } }) });
   })();
@@ -2739,10 +2749,13 @@ function slotDays(r) {
 }
 function runsToday(r, dow) { return slotDays(r).indexOf(dow) >= 0; }
 function autoStart(r) {
-  // never two agents at once: skip if a webinar run is already queued or running (e.g. launched by hand)
+  // never two agents in the SAME webinar: skip only if a 10 Min Business run is already queued or running (e.g.
+  // launched by hand). A 15 Days or Faceless agent running at the same time is fine – they have their own lanes.
   for (const status of ['in_progress', 'queued']) {
-    const x = github('GET', '/repos/' + REPO + '/actions/workflows/webinar-agent.yml/runs?status=' + status + '&per_page=1');
-    if (x.status === 200 && x.data && x.data.total_count > 0) { Logger.log('A webinar run is already ' + status + ' – not starting another'); return true; }
+    const x = github('GET', '/repos/' + REPO + '/actions/workflows/webinar-agent.yml/runs?status=' + status + '&per_page=20');
+    const runs = (x.status === 200 && x.data && x.data.workflow_runs) || [];
+    const same = runs.filter(function (w) { const t = String(w.display_title || w.name || ''); return !/15 Days/i.test(t) && !/faceless/i.test(t); });
+    if (same.length) { Logger.log('A 10 Min Business run is already ' + status + ' – not starting another'); return true; }
   }
   const res = github('POST', '/repos/' + REPO + '/actions/workflows/webinar-agent.yml/dispatches', JSON.stringify({
     ref: 'main',

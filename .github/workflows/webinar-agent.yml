@@ -54,8 +54,10 @@ on:
         default: '0'
 
 # One webinar at a time
+# one agent per WEBINAR at a time (15 Days, 10 Min Business and Faceless can run side by side – separate Zoom
+# accounts, separate sheets); a second launch of the SAME webinar waits for the first instead of joining twice
 concurrency:
-  group: webinar-agent
+  group: webinar-agent-${{ inputs.webinar || 'business' }}
   cancel-in-progress: false
 
 jobs:
