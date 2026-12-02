@@ -503,7 +503,29 @@ export class Zoom {
         if (j && (await j.isVisible().catch(() => false))) await j.click().catch(() => {});
       }
       if (failOnRegistration && i < 6 && (await first(page, SEL.registration))) throw new Error('registration required');
+      // Zoom pre-join screens the selectors miss ("Switch to this device", "Join from your browser", "Join anyway"…):
+      // press whatever join-type button is showing, in every frame.
+      for (const f of page.frames()) {
+        const hit = await f.evaluate(() => {
+          const re = /^(join|join (webinar|meeting|now|anyway|audio by computer)|switch( to this device| here)?|join from (this|your) browser|continue|launch meeting|got it|ok|agree|i agree)$/i;
+          const b = [...document.querySelectorAll('button, [role="button"], a')].find((x) => {
+            const t = (x.innerText || x.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+            return x.offsetParent && re.test(t);
+          });
+          if (!b) return '';
+          b.click();
+          return (b.innerText || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+        }).catch(() => '');
+        if (hit && hit !== this.lastPreJoinPress) { this.lastPreJoinPress = hit; onWait(`Zoom pre-join screen → pressed "${hit}"`); }
+      }
       const body = ((await page.locator('body').innerText().catch(() => '')) || '').slice(0, 2000);
+      // Unknown page for over a minute: say what Zoom is showing (once per different page) and keep a screenshot
+      const seen = body.replace(/\s+/g, ' ').trim().slice(0, 160);
+      if (i >= 12 && seen && seen !== this.lastSeenPage) {
+        this.lastSeenPage = seen;
+        onWait(`Still not inside – Zoom is showing: "${seen}" (${page.url().slice(0, 80)})`);
+        await page.screenshot({ path: `debug/prejoin-${Date.now()}.png` }).catch(() => {});
+      }
       if (/not started|will begin soon|waiting for the host|please wait for the host/i.test(body) && Date.now() - lastNote > 5 * 60_000) {
         lastNote = Date.now();
         onWait('Webinar not started yet – waiting');
