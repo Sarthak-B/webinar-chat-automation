@@ -1996,11 +1996,13 @@ function arm(at) {
 function disarm() { S.armed = null; store.set('autopilot.armed', null); toast('Disarmed'); renderOrb(); renderLaunch(); }
 async function stopRun() {
   if (!S.active) return;
-  const ok = await confirmBox('Stop the agent?', 'It leaves the webinar after finishing the message it\'s typing, saves the Zoom login and shuts down. Timed chats stop going out.', 'Stop agent');
+  const run = S.active;
+  if (runKind(run) !== S.webinar) { toast('That run belongs to another webinar – open its page to stop it', true); return; } // never stop the other webinar's agent
+  const ok = await confirmBox(`Stop the ${WEBINARS[S.webinar].name} agent?`, `Stops only "${runTitle(run).replace(/^Webinar agent · /, '')}". It leaves the webinar after finishing the message it's typing, saves the Zoom login and shuts down. Other webinars' agents keep running.`, 'Stop this agent');
   if (!ok) return;
   try {
     if (isDemo()) { Demo.run.status = 'completed'; Demo.run.conclusion = 'cancelled'; Demo.run.updated_at = new Date().toISOString(); }
-    else await gh(`${repo()}/actions/runs/${S.active.id}/cancel`, { method: 'POST' });
+    else await gh(`${repo()}/actions/runs/${run.id}/cancel`, { method: 'POST' });
     toast('Stopping the agent…'); await sleep(1500); loadRuns();
   } catch (e) { toast(e.message, true); }
 }
