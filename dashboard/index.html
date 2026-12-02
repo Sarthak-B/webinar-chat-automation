@@ -1337,9 +1337,11 @@ async function feed(params) {
     return res.json();
   };
   let data;
-  if (fifteen && cfg.script15) {
+  if (fifteen && cfg.script15 && cfg.script15 !== cfg.script) {
     const p = { ...params }; delete p.book;
     try { data = await call(cfg.script15, p); if (data.error && !/wrong key/i.test(data.error)) data = null; } catch { data = null; }
+    // a "15 Days" script that answers with the 10 Min Business sheet (wrong URL saved in Settings) is ignored
+    if (data && params.action === 'tabs' && !(data.tabs || []).some((t) => /\bday\s*\d+/i.test(t.name))) data = null;
   }
   if (!data) data = await call(cfg.script, params);
   if (data.error && /wrong key/i.test(data.error) && params.action !== 'whoami') {
@@ -1475,10 +1477,13 @@ async function loadTabs() {
   try {
     if (isDemo()) S.tabs = isFifteen() ? [0, 1, 2, 6, 7, 8, 9].map((n) => ({ name: `Day ${n} Chats`, schedule: true, day: n, count: 40 + n, first: '7:00:11 pm', last: '9:12:40 pm' })) : Demo.tabs;
     else {
+      const want = S.webinar;
       const d = await feed({ action: 'tabs', ...bookParam() });
-      // Faceless shows only its own "Faceless …" tabs; 10 Min Business hides them
-      S.tabs = d.tabs.filter((t) => t.schedule && (isFifteen() || (S.webinar === 'faceless') === /faceless/i.test(t.name)));
-      if (isFifteen() && !S.tabs.some((t) => /\bday\s*\d+/i.test(t.name))) throw new Error('Add the 15 Days Apps Script URL in Settings (⚙) – see SETUP.md "15 Days Apps Script".');
+      if (want !== S.webinar) return; // the page was switched while loading – the newer load wins
+      // 15 Days shows only its "Day …" tabs; Faceless only its "Faceless …" tabs; 10 Min Business the rest
+      const tabs = d.tabs.filter((t) => t.schedule && (isFifteen() ? /\bday\s*\d+/i.test(t.name) : (S.webinar === 'faceless') === /faceless/i.test(t.name)));
+      if (isFifteen() && !tabs.length) { S.tabs = []; throw new Error('No "Day …" tabs found in the 15 Days sheet'); }
+      S.tabs = tabs;
     }
     setPill('#pillSheet', 'ok', 'Sheet feed connected');
     renderTabs();
