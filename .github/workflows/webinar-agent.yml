@@ -136,7 +136,8 @@ jobs:
           HISTORY_SHEET_ID: ${{ vars.HISTORY_SHEET_ID || secrets.HISTORY_SHEET_ID }}
           MODE: ${{ inputs.mode }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          # 15 Days uses its own Groq account when GROQ_API_KEY_FIFTEEN is set (falls back to the shared key)
+          GROQ_API_KEY: ${{ inputs.webinar == 'fifteen' && secrets.GROQ_API_KEY_FIFTEEN || secrets.GROQ_API_KEY }}
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
           GROQ_MODEL_BACKUP: ${{ vars.GROQ_MODEL_BACKUP }}
           KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
