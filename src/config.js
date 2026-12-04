@@ -121,6 +121,7 @@ export function loadConfig() {
     autoReply: bool('AUTO_REPLY', true),
     lateGraceSec: num('LATE_GRACE_SEC', 90), // skip timed chats more overdue than this
     // HARD RULE: no pricing (amounts, EMI, token, offers, payment links) before this many minutes into the session.
+    fullAnswersMin: num('FULL_ANSWERS_MIN', 15), // sales webinars: before this many minutes in (7:45 for 7:30) only a short answer + "stay in the session"; after it every FlexiFunnels / FlexiGenie doubt is solved fully
     numberUnlockMin: num('NUMBER_UNLOCK_MIN', 60), // HARD RULE: no number asks before this many minutes into the session
     priceUnlockMin: num('PRICE_UNLOCK_MIN', 75),
     // CLOSING PUSH: from this many minutes into the session (7:30 PM session → 9:15 PM) only the most engaged people

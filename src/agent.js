@@ -213,6 +213,16 @@ function noteClosingAsk(sender) {
 }
 const numberLocked = () => !cfg.buyers && Date.now() < sessionStart.getTime() + cfg.numberUnlockMin * 60_000;
 const pricingLocked = () => !cfg.buyers && Date.now() < unlockAt.getTime();
+// sales webinars, first minutes (7:30 → 7:45): solve the little doubt in one line, then keep them watching
+const earlyPhase = () => !cfg.buyers && Date.now() < sessionStart.getTime() + cfg.fullAnswersMin * 60_000;
+const STAY = {
+  english: (n) => [`Do stay connected${n ? `, ${n}` : ''} – this is explained step by step in today's session 🙏`, `Please keep watching${n ? `, ${n}` : ''}, the full details come up in the session itself.`, `Stay with us till the end${n ? `, ${n}` : ''} – it's all covered in today's session.`],
+  hinglish: (n) => [`Session dhyan se dekhte rahiye${n ? ` ${n} ji` : ''}, aage ye step by step samjhaya jayega 🙏`, `Bas session se jude rahiye${n ? ` ${n} ji` : ''}, poori detail aaj ke session mein hi milegi.`, `End tak session dekhiye${n ? ` ${n} ji` : ''}, ye sab aaj cover hoga.`],
+  hindi: (n) => [`सेशन ध्यान से देखते रहिए${n ? ` ${n} जी` : ''}, आगे ये स्टेप बाय स्टेप समझाया जाएगा 🙏`, `बस सेशन से जुड़े रहिए${n ? ` ${n} जी` : ''}, पूरी डिटेल आज के सेशन में ही मिलेगी।`],
+};
+let stayIdx = 0;
+const stayLine = (lang, n) => { const L = STAY[lang] ? lang : 'english'; const l = STAY[L](n); return l[stayIdx++ % l.length]; };
+if (!cfg.buyers) log(`Short answers + "keep watching the session" until ${clock(new Date(sessionStart.getTime() + cfg.fullAnswersMin * 60_000))} (${cfg.fullAnswersMin} min) – after that every FlexiFunnels / FlexiGenie doubt is solved fully`);
 log(cfg.buyers ? `Session start ${clock(sessionStart)} · buyers session – no pricing lock` : `Session start ${clock(sessionStart)} → number asks from ${clock(new Date(sessionStart.getTime() + cfg.numberUnlockMin * 60_000))} (${cfg.numberUnlockMin} min) · pricing unlocks at ${clock(unlockAt)} (${cfg.priceUnlockMin} min)`);
 if (!cfg.buyers && cfg.autoReply) log(`Closing push from ${clock(new Date(sessionStart.getTime() + cfg.closingPushMin * 60_000))} (${cfg.closingPushMin} min): every message from someone without a number gets a soft "thanks for staying – share your number" reply (max ${cfg.closingNudgeMax} per person, ${cfg.closingNudgeGapMin} min apart)`);
 const sentKeys = new Set();
@@ -832,8 +842,11 @@ async function handle(sender, text) {
   const closing = closingPhase() && canClosingAsk(sender); // closing push: a real question gets its answer + the number invite
   const askNow = !cfg.buyers && !numberLocked() && (closing || canAsk(sender));
   if (closing) noteClosingAsk(sender);
-  const d = await aiSlot(() => brain.decide({ text, hasNumber: hasNumber.has(sender), askNow, ...ctx() }));
+  const early = earlyPhase();
+  const d = await aiSlot(() => brain.decide({ text, hasNumber: hasNumber.has(sender), askNow, ...ctx(), ...(early ? { situation: 'The session has just started. Give only a SHORT, simple answer to their doubt in ONE sentence (max ~120 characters) – no details, steps or lists. Do NOT tell them to keep watching or say anything about the session – we add that line ourselves.' } : { situation: 'Solve their doubt about FlexiFunnels / FlexiGenie properly and clearly (what it is, how it works, features, setup, how to do something) in 1–3 short sentences, using FACTS first.' }) }));
   if (d.objection) noteObjection(d.objection, sender);
+  // first minutes: the short answer + a smooth "stay in the session" line (ours, so it is never dropped)
+  if (early && d.action === 'reply' && d.reply) d.reply = `${d.reply.replace(/\s+$/, '')} ${stayLine(lang, firstName(sender))}`;
   if ((d.action === 'reply' || d.action === 'escalate') && d.reply) {
     // The AI answers as much as it can. A general answer (not from the sheet's facts) or a case a person should
     // look at is still SENT – and once it's out, the dashboard shows "check this reply" so the team can follow up.
