@@ -147,21 +147,14 @@ log(`Loaded ${replies.length} reply facts, ${objections.length} objection lines,
 const first = await readSchedule();
 const scheduleRows = first.rows;
 // 15 Days: Telegram + SB Doers links from the day tab (fallback: the Attendee Replies tab)
-const community = cfg.buyers ? findCommunityLinks(scheduleRows) : { telegram: '', doers: '' };
-if (cfg.buyers && (!community.telegram || !community.doers)) {
-  const more = findCommunityLinks(await schedSheet.read(cfg.repliesTab).catch(() => []));
-  community.telegram ||= more.telegram; community.doers ||= more.doers;
-}
-if (cfg.buyers) log(community.telegram ? `Community invite on every answer → Telegram ${community.telegram}${community.doers ? ` · SB Doers ${community.doers}` : ' · SB Doers (no link found – mentioned by name)'}` : 'No Telegram link found in the day tab – answers go out without the Telegram invite');
-const invited = new Map(); // name → how many Telegram invites sent
-// add the Telegram / SB Doers invite to a 15 Days answer (full the first 2 times, then the short version)
+if (cfg.buyers) log('15 Days: answers every doubt briefly, no Telegram invites – each answer points to help.flexifunnels.com for a support ticket if it is not solved');
+const community = { telegram: cfg.buyers ? 'support' : '' }; // kept so the buyers branches below stay on
+// add the support-desk line to a 15 Days answer ("issue" = account/payment/technical → raise a ticket)
 function withCommunity(reply, sender, lang, kind = 'answer') {
-  if (!cfg.buyers || !community.telegram) return reply;
+  if (!cfg.buyers) return reply;
   const L = ['hinglish', 'hindi'].includes(lang) ? lang : 'english';
-  const n = invited.get(sender) || 0;
-  invited.set(sender, n + 1);
   const r = String(reply || '').replace(/https?:\/\/\S+|\bt\.me\/\S+/gi, '').replace(/\s{2,}/g, ' ').trim(); // the AI never adds its own links
-  const tail = kind === 'issue' ? COMMUNITY.issue[L](community.telegram) : n < 2 ? COMMUNITY.full[L](community.telegram, community.doers) : COMMUNITY.short[L](community.telegram);
+  const tail = kind === 'issue' ? COMMUNITY.issue[L]() : COMMUNITY.short[L]();
   return r ? `${r} ${tail}` : tail;
 }
 let schedule = first.items;
@@ -862,7 +855,7 @@ async function handle(sender, text) {
     // No question is left without an answer: AI down/busy → ask it once more in 45 s; still nothing → a short
     // holding reply (and the dashboard alert above stays, so the team can follow up properly).
     if (aiFailed) setTimeout(() => retryAfterAiFail(sender, text, lang, askNow, ctx).catch((e) => log('AI retry failed:', e.message)), 45_000);
-    else if (cfg.buyers && community.telegram) { enqueue({ prio: 2, text: withCommunity('', sender, lang, 'issue'), to: sender, kind: 'REPLY', said: text, note: `${lang} · sent to Telegram for the team` }); lastReplyTo.set(sender, Date.now()); }
+    else if (cfg.buyers && community.telegram) { enqueue({ prio: 2, text: withCommunity('', sender, lang, 'issue'), to: sender, kind: 'REPLY', said: text, note: `${lang} · pointed to help.flexifunnels.com for a ticket` }); lastReplyTo.set(sender, Date.now()); }
   } else if (d.safe_to_ask !== false && !phone && cfg.numberNudges && !cfg.buyers) {
     await aiSlot(() => askForNumber(sender, text, 'chatting, no number yet'));
   }
