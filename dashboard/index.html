@@ -258,7 +258,10 @@ section{padding:110px 0 30px}
 
 /* live */
 .dark-band{background:#07080B;border-block:1px solid var(--line);padding:110px 0 100px;margin-top:80px}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:22px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:22px}
+.kpi.peak{border-color:rgba(255,196,92,.38);background:linear-gradient(160deg,rgba(255,196,92,.11),var(--panel))}
+.kpi.peak .s b{color:var(--text);font-weight:600}
+@media (max-width:1180px){.kpis>.kpi:last-child{grid-column:1/-1}}
 .kpi{position:relative;padding:24px;border-radius:20px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
 .kpi .label{display:flex;align-items:center;gap:8px}
 .kpi .label i{width:8px;height:8px;border-radius:50%}
@@ -1042,6 +1045,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
         <div class="kpi" data-reveal id="kTimed"><span class="label"><i style="background:var(--acid)"></i>Timed chats sent</span><div class="v" data-k="timed">0</div><div class="s" id="kTimedS">of 0 in this tab</div></div>
         <div class="kpi" data-reveal id="kReply"><span class="label"><i style="background:var(--sky)"></i>AI replies</span><div class="v" data-k="reply">0</div><div class="s">sent privately</div></div>
         <div class="kpi" data-reveal id="kNumber" style="border-color:rgba(184,166,246,.4);background:linear-gradient(160deg,rgba(184,166,246,.12),var(--panel))"><span class="label"><i style="background:var(--lilac)"></i>Numbers captured<span class="hide-sm"> · top goal</span></span><div class="v" data-k="number">0</div><div class="s" id="kNumberS">of people who chatted</div></div>
+        <div class="kpi peak" data-reveal id="kPeak"><span class="label"><i style="background:var(--amber)"></i>Max attendees</span><div class="v" data-k="peak">0</div><div class="s" id="kPeakS">highest count this webinar · incl. hosts &amp; panelists</div></div>
         <div class="kpi" data-reveal id="kTeam"><span class="label"><i style="background:var(--amber)"></i>Needs the team</span><div class="v" data-k="team">0</div><div class="s">questions the agent left for you</div></div>
       </div>
       <div class="live-grid">
@@ -1426,6 +1430,7 @@ const Demo = (() => {
       const now = Date.now();
       for (let i = 22; i > 0; i--) log.push(...tick(new Date(now - i * 50e3)));
       toSchedule(rows).filter((x) => x.at < new Date()).slice(-6).forEach((x) => log.push(row(`DRY TIMED ${x.type}`, 'Everyone', x.text, '', `@ ${x.host}`, x.at)));
+      [[18, 214], [12, 287], [6, 341]].forEach(([m, n]) => log.push(row('PEAK', 'Everyone', String(n), '', 'Max attendees so far', new Date(now - m * 60e3))));
       log.sort((x, y) => parseClock(x[1]) - parseClock(y[1]));
     },
     run: { id: 1, name: 'Webinar agent · Variant 3 – 11 AM · dry', display_title: 'Webinar agent · Variant 3 – 11 AM · dry', status: 'completed', conclusion: 'success', created_at: new Date(Date.now() - 26 * 3600e3).toISOString(), updated_at: new Date(Date.now() - 21.4 * 3600e3).toISOString(), html_url: '#', run_started_at: new Date(Date.now() - 26 * 3600e3).toISOString() },
@@ -2145,7 +2150,7 @@ function todays(rows) {
   return rows.filter((r) => r[0] === t && (!st || (parseClock(r[1]) || 0) >= st));
 }
 function renderFeed() {
-  const rows = todays(S.log).filter((r) => !/^(START|STOP|IN|NO REPLY|WAITING)$/.test(String(r[2]).replace(/^DRY /, '')));
+  const rows = todays(S.log).filter((r) => !/^(START|STOP|IN|NO REPLY|WAITING|PEAK)$/.test(String(r[2]).replace(/^DRY /, '')));
   alertForTeam(rows);
   renderConversations();
   const list = $('#feedList');
@@ -2427,7 +2432,11 @@ function renderConversations(switched = false) {
 
 const prevK = {};
 function renderKpis() {
-  const rows = todays(S.log); const c = { timed: 0, reply: 0, number: 0, team: 0 };
+  const rows = todays(S.log); const c = { timed: 0, reply: 0, number: 0, team: 0, peak: 0 };
+  // Max attendees: the highest PEAK the agent logged this session – it never goes down, only up
+  let peakAt = '';
+  rows.forEach((r) => { if (String(r[2]).replace(/^DRY /, '').toUpperCase() === 'PEAK') { const n = parseInt(r[4], 10) || 0; if (n > c.peak) { c.peak = n; peakAt = r[1]; } } });
+  $('#kPeakS').innerHTML = c.peak ? `reached at <b>${esc(shortTime(peakAt))}</b> · incl. hosts &amp; panelists` : (S.active ? 'counting once the agent is inside Zoom…' : 'highest count this webinar · incl. hosts &amp; panelists');
   rows.forEach((r) => { const k = kindOf(r[2]); if (k in c) c[k]++; });
   c.number = contactsToday().length; // includes numbers typed but not yet thanked
   const chatters = new Set(rows.filter((r) => String(r[2]).toUpperCase() === 'IN').map((r) => r[3])).size;

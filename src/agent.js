@@ -1146,11 +1146,20 @@ async function socialProofLoop() {
 // ---------- Run ----------
 let running = true;
 // Attendee count from Zoom's Participants button – the peak goes into the webinar history.
+// Every new maximum is written to the Agent Log as a PEAK row, so the dashboard's "Max attendees" card only ever
+// goes up during a webinar (it counts everyone on the Participants button: attendees, hosts and panelists).
+let peakAttendees = 0;
 async function attendeeLoop() {
   while (running) {
     const n = await zoom.participantCount().catch(() => null);
-    if (n) history.attendees(n);
-    await sleep(60_000);
+    if (n) {
+      history.attendees(n);
+      if (n > peakAttendees) {
+        peakAttendees = n;
+        record('PEAK', '', String(n), '', `Max attendees so far: ${n} (attendees + hosts + panelists)`);
+      }
+    }
+    await sleep(20_000);
   }
 }
 
