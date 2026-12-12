@@ -902,7 +902,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
       <span class="pb-label">Webinar</span>
       <button class="pg" data-w="business"><i></i>10 Min Business<small>7:30 PM · marketing@</small></button><a class="pg-new" data-w="business" target="_blank" rel="noopener" title="Open 10 Min Business in a new tab">↗</a>
       <button class="pg" data-w="fifteen"><i></i>15 Days Challenge<small>Buyers · arman@</small></button><a class="pg-new" data-w="fifteen" target="_blank" rel="noopener" title="Open 15 Days Challenge in a new tab">↗</a>
-      <button class="pg" data-w="faceless"><i></i>Faceless<small>Sales · admin@</small></button><a class="pg-new" data-w="faceless" target="_blank" rel="noopener" title="Open Faceless in a new tab">↗</a>
+      <button class="pg" data-w="faceless"><i></i>Faceless<small>Sales · arman@</small></button><a class="pg-new" data-w="faceless" target="_blank" rel="noopener" title="Open Faceless in a new tab">↗</a>
       <span class="pb-hint">Each webinar is its own page – open two in separate tabs to watch both.</span>
     </div>
   </div>
@@ -970,7 +970,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
             <div class="step-h"><span class="step-n">00</span><div><h3>Which webinar is it?</h3><p>Each webinar has its own sheet, join link and rules.</p></div></div>
             <div class="seg three" id="webinarSeg">
               <button class="opt" data-webinar="business"><span class="tag">7:30 PM</span><b>10 Min Business</b><span>FlexiGenie sales webinar. Timed chats, AI replies that go for the number, 1h 15m pricing lock. Joins via sb.flexifunnels.com/genie-demo.</span></button>
-              <button class="opt" data-webinar="faceless"><span class="tag">Sales</span><b>Build 8 Figure Business Faceless</b><span>Faceless sales webinar. Same rules as 10 Min Business: timed chats, AI replies that go for the number, 1h 15m pricing lock, closing push. Zoom: admin@. Joins via sb.flexifunnels.com/faceless.</span></button>
+              <button class="opt" data-webinar="faceless"><span class="tag">Sales</span><b>Build 8 Figure Business Faceless</b><span>Faceless sales webinar. Same rules as 10 Min Business: timed chats, AI replies that go for the number, 1h 15m pricing lock, closing push. Zoom: arman@ (the host).</span></button>
               <button class="opt" data-webinar="fifteen"><span class="tag">Buyers · 7 PM</span><b>15 Days First Sale Challenge</b><span>Buyers' session. Timed chats from the day's tab + replies that clear doubts. No number asks, no pricing lock. Joins via sb.flexifunnels.com/fifteendays.</span></button>
             </div>
           </div>
@@ -1449,7 +1449,7 @@ function renderWebinar() {
   $('#step1Title').textContent = isFifteen() ? 'Which day is running?' : 'Which tab should it read?';
   $('#step1Sub').textContent = isFifteen() ? 'The "Day …" tabs from the 15 Days Challenge Chats sheet. Times count from 7:00 PM.' : 'Only tabs with a "Video Time" header are shown.';
   const j = $('#sumJoin'); if (j && !directState().on) { j.textContent = joinLabel(); j.title = WEBINARS[S.webinar].join; }
-  $('#directSub').textContent = `Paste a Zoom webinar link or ID to skip everything else. The agent joins that webinar right away with the ${isFifteen() ? '15 Days Challenge Zoom account' : S.webinar === 'faceless' ? 'Faceless (host) Zoom account, admin@,' : '10 Min Business (host) Zoom account'} and stays until it ends.`;
+  $('#directSub').textContent = `Paste a Zoom webinar link or ID to skip everything else. The agent joins that webinar right away with the ${isFifteen() ? '15 Days Challenge Zoom account' : S.webinar === 'faceless' ? 'Faceless (host) Zoom account, arman@,' : '10 Min Business (host) Zoom account'} and stays until it ends.`;
   renderDirect(); renderLaunch(); renderAcct();
 }
 function markPage() {
@@ -1560,7 +1560,7 @@ function renderDirect() {
 }
 // Zoom account per run: Auto = 10 Min Business → marketing@, 15 Days → arman@ (override for tests)
 S.acct = 'auto';
-function acctUsed() { return S.acct !== 'auto' ? S.acct : ({ fifteen: 'arman', faceless: 'admin' }[S.webinar] || 'marketing'); }
+function acctUsed() { return S.acct !== 'auto' ? S.acct : ({ fifteen: 'arman', faceless: 'arman' }[S.webinar] || 'marketing'); }
 function renderAcct() {
   $$('#acctSeg button').forEach((b) => b.classList.toggle('on', b.dataset.acct === S.acct));
   const h = $('#acctHint'); if (!h) return;

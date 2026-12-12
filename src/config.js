@@ -23,7 +23,7 @@ const list = (k) => env(k, '').split(',').map((s) => s.trim().toLowerCase()).fil
 export const WEBINARS = {
   business: { name: '10 Min Business', joinUrl: 'https://sb.flexifunnels.com/genie-demo' },
   // Sales rules like 10 Min Business (same chat sheet, logs, numbers and history) – own join link and Zoom account (admin@)
-  faceless: { name: 'Build 8 Figure Business Faceless', joinUrl: 'https://sb.flexifunnels.com/faceless' },
+  faceless: { name: 'Build 8 Figure Business Faceless', joinUrl: 'https://us06web.zoom.us/webinar/register/WN_3vil-mKtRQGOWIP9gYYR_g' }, // sb.flexifunnels.com/faceless still points to an old webinar (WN_qmPLD…) – Zoom error 3038,
   fifteen: {
     name: '15 Days First Sale Challenge',
     joinUrl: 'https://sb.flexifunnels.com/fifteendays',
@@ -59,7 +59,7 @@ export function loadConfig() {
     ...(() => {
       // auto: 10 Min Business → marketing@ (ZOOM_EMAIL), 15 Days → arman@ (ZOOM_EMAIL_FIFTEEN), Faceless → admin@ (ZOOM_EMAIL_ADMIN)
       const acc = env('ZOOM_ACCOUNT', 'auto');
-      const a = ['marketing', 'arman', 'admin'].includes(acc) ? acc : webinar === 'fifteen' ? 'arman' : webinar === 'faceless' ? 'admin' : 'marketing';
+      const a = ['marketing', 'arman', 'admin'].includes(acc) ? acc : webinar === 'fifteen' ? 'arman' : webinar === 'faceless' ? 'arman' : 'marketing';
       const sfx = { marketing: '', arman: '_FIFTEEN', admin: '_ADMIN' }[a];
       return { zoomAccount: a, zoomEmail: env(`ZOOM_EMAIL${sfx}`, ''), zoomPassword: env(`ZOOM_PASSWORD${sfx}`, '') };
     })(),

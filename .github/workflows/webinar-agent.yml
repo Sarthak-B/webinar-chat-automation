@@ -127,6 +127,9 @@ jobs:
           ZOOM_EMAIL_ADMIN: ${{ secrets.ZOOM_EMAIL_ADMIN }}
           ZOOM_PASSWORD_ADMIN: ${{ secrets.ZOOM_PASSWORD_ADMIN }}
           JOIN_URL_INPUT: ${{ inputs.join_url }}
+          # per-webinar join links (repo variables) – used when the dashboard doesn't paste one
+          FACELESS_JOIN_URL: ${{ vars.FACELESS_JOIN_URL }}
+          FIFTEEN_JOIN_URL: ${{ vars.FIFTEEN_JOIN_URL }}
           TEST_FROM_NOW: ${{ inputs.test_from_now }}
           SESSION_START: ${{ inputs.session_start }}
           AGENT_EMAIL: ${{ vars.AGENT_EMAIL || secrets.AGENT_EMAIL }}
