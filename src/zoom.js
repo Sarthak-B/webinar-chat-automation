@@ -273,6 +273,8 @@ export class Zoom {
     const bare = String(link).replace(/[\s-]/g, '');
     if (/^\d{9,12}$/.test(bare)) return `https://app.zoom.us/wc/${bare}/join`;
     const reg = (u) => (String(u).match(/webinar\/register\/(WN_[\w-]+)/) || [])[1];
+    const search = (String(link).match(/^search:\s*(.+)$/i) || [])[1];
+    if (search) return this.findWebinarByTitle(search.trim());
     if (reg(link)) return this.webinarIdFromRegistration(link, reg(link));
     if (/zoom\.us\//i.test(link)) return toWebClientUrl(link);
     await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -289,6 +291,53 @@ export class Zoom {
       await page.waitForTimeout(1000);
     }
     throw new Error(`The join link didn't lead to a Zoom meeting (ended on ${page.url()})`);
+  }
+
+  // "search:Faceless" – look in the logged-in (host) account's own webinar list for the webinar whose title has that word:
+  // the one that is live right now, else today's one that started most recently / starts next. No outside links involved.
+  async findWebinarByTitle(word) {
+    const page = this.page;
+    const log = (m) => console.log(`[${new Date().toLocaleTimeString('en-IN')}] ${m}`);
+    log(`Looking for a "${word}" webinar in this Zoom account's webinar list…`);
+    const rowsOf = async (url) => {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+      await page.waitForTimeout(6000);
+      return page.evaluate(() => {
+        const out = [];
+        for (const a of document.querySelectorAll('a[href]')) {
+          const id = (a.href.match(/\/webinar\/(\d{9,12})(?:[/?#]|$)/) || [])[1];
+          if (!id) continue;
+          let row = a; for (let k = 0; k < 6 && row.parentElement && (row.innerText || '').length < 60; k++) row = row.parentElement;
+          out.push({ id, title: (a.innerText || '').trim(), text: (row.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 300) });
+        }
+        return out;
+      }).catch(() => []);
+    };
+    const want = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const pick = (rows) => {
+      const seen = new Set();
+      return rows.filter((r) => (want.test(r.title) || want.test(r.text)) && !seen.has(r.id) && seen.add(r.id));
+    };
+    const live = pick(await rowsOf('https://zoom.us/webinar/list?type=live'));
+    if (live.length) {
+      log(`Found live "${word}" webinar ${live[0].id.slice(0, 3)}…${live[0].id.slice(-2)} – "${live[0].title || live[0].text.slice(0, 60)}"`);
+      return `https://app.zoom.us/wc/${live[0].id}/join`;
+    }
+    const up = pick(await rowsOf('https://zoom.us/webinar/list'));
+    // prefer one listed for today (Zoom shows "Today" or today's date next to it), closest to now
+    const now = new Date();
+    const today = [now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), 'Today'];
+    const hhmm = (t) => { const m = t.match(/(\d{1,2}):(\d{2})\s*([AP]M)/i); if (!m) return null; let h = +m[1] % 12; if (/p/i.test(m[3])) h += 12; const d = new Date(now); d.setHours(h, +m[2], 0, 0); return d; };
+    const todays = up.filter((r) => today.some((d) => r.text.includes(d)));
+    const pool = todays.length ? todays : up;
+    const dist = (r) => { const t = hhmm(r.text); return t ? Math.abs(t - now) : Infinity; };
+    pool.sort((a, b) => dist(a) - dist(b));
+    if (pool.length) {
+      const r = pool[0];
+      log(`Picked "${word}" webinar ${r.id.slice(0, 3)}…${r.id.slice(-2)} (${todays.length ? 'listed for today' : 'nearest in the list'}) – "${r.text.slice(0, 90)}"`);
+      return `https://app.zoom.us/wc/${r.id}/join`;
+    }
+    throw new Error(`No webinar with "${word}" in its title found in this Zoom account`);
   }
 
   // A registration link (WN_…) doesn't contain the webinar's number. Three ways to find it, in order:
