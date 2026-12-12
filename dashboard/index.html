@@ -984,6 +984,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
             <div class="seg three" id="modeSeg">
               <button class="opt" data-mode="dry"><span class="tag">Safe</span><b>Dry run</b><span>Joins and reads everything, logs what it would send. Sends nothing.</span></button>
               <button class="opt" data-mode="timed"><span class="tag">Step 2</span><b>Timed chats</b><span>Posts the sheet's chats on cue and saves every number typed in chat. No private messages. Your team answers.</span></button>
+              <button class="opt" data-mode="replies"><span class="tag">Low crowd</span><b>AI replies only</b><span>No timed chats from the sheet. Answers every genuine question and saves every number – for smaller sessions.</span></button>
               <button class="opt risky" data-mode="full"><span class="tag">Full auto</span><b>Everything</b><span>Timed chats, plus polite AI replies to genuine questions only, as "our team" and in the attendee's language. Every reply goes for the number.</span></button>
             </div>
             <div class="hint" id="modeHint"></div>
@@ -1533,13 +1534,14 @@ function renderChoices() {
   const hints = {
     dry: 'Best for the first live test. Your team handles chat as usual, then compare the Agent Log with what they did.',
     timed: 'Sir\'s timed chats go out on cue and every number typed is saved. The agent sends no private messages, so your team answers questions.',
+    replies: 'No timed chats from the sheet – the agent only answers genuine questions (same rules as Everything) and saves every number. Use it for small crowds.',
     full: 'Only genuine questions get a reply. "Type 1" / "Yes" answers are left alone. Replies are short, professional and in the team\'s voice ("our team", "humari team"), in Hindi, English or Hinglish to match the attendee, paced like a person typing. Each one goes for the number. Keep someone watching "Needs the team".',
   };
   if (isFifteen()) hints.full = 'Buyers\' session: the day\'s timed chats go out on cue and genuine doubts get a short, polite reply in the attendee\'s language. No number asks, no selling, no pricing lock. Anything it can\'t answer shows under "Needs the team".';
   if (isFifteen()) hints.timed = 'Only the day\'s timed chats go out. No private replies – your team answers doubts.';
   $('#modeHint').innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${S.mode === 'full' ? 'var(--red)' : 'var(--acid)'}" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg><span>${hints[S.mode]}</span>`;
 }
-const modeName = { dry: 'Dry run', timed: 'Timed chats', full: 'Everything' };
+const modeName = { dry: 'Dry run', timed: 'Timed chats', full: 'Everything', replies: 'AI replies only' };
 // Direct Zoom link: a zoom.us meeting/webinar link or a bare 9–12 digit ID
 function directValue() { return ($('#directUrl')?.value || '').trim(); }
 function directState() {
@@ -1971,7 +1973,7 @@ async function onLaunchClick(e) {
   const d = directState();
   if (d.on && !d.ok) return toast(d.msg, true);
   const testNow = $('#testNow').checked;
-  const ok = await confirmBox(`Launch ${WEBINARS[S.webinar].name} · "${S.tab.name}"?`, `${modeName[S.mode]} · joins via ${d.on ? d.label.toLowerCase() + ' as the host, right away' : joinLabel()} · Zoom: ${acctUsed()}@ · ${S.schedule.length} timed chats${testNow ? ' starting ~2 min from now (TEST)' : ''}.${S.mode === 'full' ? ' The agent will reply to attendees on its own.' : ''}`, 'Launch');
+  const ok = await confirmBox(`Launch ${WEBINARS[S.webinar].name} · "${S.tab.name}"?`, `${modeName[S.mode]} · joins via ${d.on ? d.label.toLowerCase() + ' as the host, right away' : joinLabel()} · Zoom: ${acctUsed()}@ · ${S.schedule.length} timed chats${testNow ? ' starting ~2 min from now (TEST)' : ''}.${S.mode === 'full' || S.mode === 'replies' ? ' The agent will reply to attendees on its own.' : ''}${S.mode === 'replies' ? ' No timed chats will be sent.' : ''}`, 'Launch');
   if (ok) launch(e);
 }
 async function launch(e) {
@@ -2803,7 +2805,7 @@ function autoRows(ss) {
   return v.filter(function (r) { return String(r[0]).trim(); }).map(function (r, i) {
     const slot = String(r[0]).trim().toLowerCase();
     return {
-      slot: slot, when: r[1], tab: String(r[2]).trim(), mode: (['dry', 'timed', 'full'].indexOf(String(r[3]).trim().toLowerCase()) >= 0 ? String(r[3]).trim().toLowerCase() : 'full'),
+      slot: slot, when: r[1], tab: String(r[2]).trim(), mode: (['dry', 'timed', 'full', 'replies'].indexOf(String(r[3]).trim().toLowerCase()) >= 0 ? String(r[3]).trim().toLowerCase() : 'full'),
       on: !/^(no|off|false|0)$/i.test(String(r[4] || 'yes').trim()), start: String(r[5] || (AUTO_DEFAULTS[slot] || [])[5] || '').trim(),
       account: (['auto', 'marketing', 'arman'].indexOf(String(r[6]).trim()) >= 0 ? String(r[6]).trim() : 'auto'), saved: r[7],
       session: String(r[8] || (AUTO_DEFAULTS[slot] || [])[8] || '').trim(), row: i + 2,
@@ -2879,7 +2881,7 @@ function autoSave(ss, p) {
   let session = r ? r.session : d[8] || '';
   if (p.session !== undefined) { if (p.session && clockMin(p.session) < 0) return { error: 'Bad session start – use e.g. 11:00 AM' }; session = String(p.session).trim(); }
   if (p.tab !== undefined) cur[2] = String(p.tab).slice(0, 100);
-  if (p.mode !== undefined) { if (['dry', 'timed', 'full'].indexOf(p.mode) < 0) return { error: 'Bad mode' }; cur[3] = p.mode; }
+  if (p.mode !== undefined) { if (['dry', 'timed', 'full', 'replies'].indexOf(p.mode) < 0) return { error: 'Bad mode' }; cur[3] = p.mode; }
   if (p.on !== undefined) cur[4] = p.on === 'yes' ? 'yes' : 'no';
   if (p.start !== undefined) { if (clockMin(p.start) < 0) return { error: 'Bad start time – use e.g. 6:50 PM' }; cur[5] = String(p.start).trim(); }
   if (p.account !== undefined) { if (['auto', 'marketing', 'arman'].indexOf(p.account) < 0) return { error: 'Bad account' }; cur[6] = p.account; }

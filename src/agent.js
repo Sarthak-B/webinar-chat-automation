@@ -534,6 +534,7 @@ function sendTime(item) {
 const runStartedAt = Date.now();
 let quietSkipped = 0;
 async function scheduleLoop() {
+  if (cfg.timedOff) { log('Replies-only mode: timed chats from the sheet are OFF – the agent only answers people and saves numbers'); return; }
   setTimeout(() => { if (quietSkipped) log(`${quietSkipped} timed chats were already past when this run started – skipped (the next one goes out on time)`); }, 20_000);
   let lastReload = Date.now();
   while (running) {

@@ -119,6 +119,7 @@ export function loadConfig() {
     // Behaviour
     dryRun: bool('DRY_RUN', true), // safe default: read + log only, send nothing
     autoReply: bool('AUTO_REPLY', true),
+    timedOff: bool('TIMED_OFF', false), // "replies" mode: no timed chats from the sheet – only AI replies + numbers
     lateGraceSec: num('LATE_GRACE_SEC', 90), // skip timed chats more overdue than this
     // HARD RULE: no pricing (amounts, EMI, token, offers, payment links) before this many minutes into the session.
     fullAnswersMin: num('FULL_ANSWERS_MIN', 15), // sales webinars: before this many minutes in (7:45 for 7:30) only a short answer + "stay in the session"; after it every FlexiFunnels / FlexiGenie doubt is solved fully
