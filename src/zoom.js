@@ -118,7 +118,7 @@ export class Zoom {
       if (chatHtml) fs.writeFileSync(`debug/${tag}-chat.html`, chatHtml);
     } catch {}
     const f = out.frames.find((x) => x.url === out.chosen.slice(0, 120)) || out.frames[0] || {};
-    return `frames=${out.frames.length} meetingFrame=${this.ui ? 'yes' : 'no'} chatClasses=${(f.chatish || []).slice(0, 8).join(',') || 'none'} editable=${(f.editable || []).length}`;
+    return `frames=${out.frames.length} meetingFrame=${this.ui ? 'yes' : 'no'} chatClasses=${(f.chatish || []).slice(0, 8).join(',') || 'none'} editable=${(f.editable || []).length}${(f.editable || []).length ? ` [${f.editable.slice(0, 3).join(' | ')}]` : ''} chatBtns=[${(f.buttons || []).filter((x) => /chat/i.test(x)).slice(0, 4).join(' | ')}]`;
   }
 
   async launch() {
@@ -574,7 +574,20 @@ export class Zoom {
     if (!this.ui) this.ui = await this.findMeetingFrame();
     const input = await first(this.root, SEL.chatInput);
     if (input && (await input.isVisible().catch(() => false))) return;
-    let btn = await first(this.root, SEL.chatToggle);
+    // Zoom's newer footer splits the Chat button: the main button + a small "chat settings" arrow
+    // (.footer-chat-button__settings-container). The old selectors could hit that arrow, which opens a menu, not the chat.
+    // Pick the real Chat button and never the settings/options part.
+    let btn = null;
+    const cands = this.root.locator('.footer-chat-button button, .footer-chat-button [role="button"], button[aria-label*="chat" i], [role="button"][aria-label*="chat" i], button:has-text("Chat")');
+    const cn = await cands.count().catch(() => 0);
+    for (let i = 0; i < cn; i++) {
+      const c = cands.nth(i);
+      const meta = await c.evaluate((e) => `${e.getAttribute('aria-label') || ''} ${e.innerText || ''} ${e.className || ''} ${e.closest('[class*="settings"]') ? 'in-settings' : ''}`).catch(() => '');
+      if (!/chat/i.test(meta) || /setting|option|more|arrow|caret|in-settings|dropdown/i.test(meta)) continue;
+      if (!(await c.isVisible().catch(() => false))) continue;
+      btn = c; break;
+    }
+    if (!btn) btn = await first(this.root, SEL.chatToggle);
     if (!btn) {
       // last resort: a visible "Chat" button in the bottom part of the meeting (the footer)
       const all = this.root.locator('button:has-text("Chat"), [role="button"]:has-text("Chat")');
@@ -590,6 +603,18 @@ export class Zoom {
     }
     if (btn) await btn.click().catch(() => {});
     await this.page.waitForTimeout(1500);
+    if (await this.#chatBoxVisible()) return;
+    // still no chat box: close any menu that click opened, then Zoom's own shortcut for the chat panel
+    await this.page.keyboard.press('Escape').catch(() => {});
+    await this.page.waitForTimeout(400);
+    if (await this.#chatBoxVisible()) return;
+    await this.page.keyboard.press('Alt+H').catch(() => {});
+    await this.page.waitForTimeout(1500);
+  }
+
+  async #chatBoxVisible() {
+    const input = await first(this.root, SEL.chatInput);
+    return !!(input && (await input.isVisible().catch(() => false)));
   }
 
   // '' when fine, otherwise why the agent is no longer really in the webinar
@@ -1043,6 +1068,7 @@ export class Zoom {
 
   async typeAndSend(text, to = null) {
     let box = await first(this.root, SEL.chatInput);
+    if (!box) { await this.openChat().catch(() => {}); box = await first(this.root, SEL.chatInput); }
     if (!box) throw new Error('chat input not found');
     try {
       await box.click({ timeout: 8000 });
