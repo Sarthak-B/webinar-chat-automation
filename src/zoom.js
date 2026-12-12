@@ -628,8 +628,28 @@ export class Zoom {
   }
 
   // '' when fine, otherwise why the agent is no longer really in the webinar
+  // Zoom's "Something went wrong · Error Code: 3038 · Retry / Leave" box: the meeting is NOT really joined behind it
+  // (no chat, 0 participants). Press Retry; returns the error text while it is still showing.
+  async zoomErrorBox() {
+    for (let i = 0; i < 3; i++) {
+      const txt = await this.root.evaluate(() => {
+        const t = document.body?.innerText || '';
+        const m = t.match(/Something went wrong[\s\S]{0,200}?Error Code:?\s*(\d+)/i);
+        return m ? `Zoom error ${m[1]}` : '';
+      }).catch(() => '');
+      if (!txt) return '';
+      const retry = this.root.locator('button:has-text("Retry")').first();
+      if (await retry.isVisible().catch(() => false)) await retry.click().catch(() => {});
+      await this.page.waitForTimeout(6000 + i * 4000);
+      if (i === 2) return txt;
+    }
+    return '';
+  }
+
   async connectionProblem() {
     if (this.page.isClosed()) return 'browser page closed';
+    const err = await this.zoomErrorBox().catch(() => '');
+    if (err) return `${err} ("Something went wrong") – Retry didn't clear it`;
     const texts = await Promise.all(
       [this.page.mainFrame(), this.root].map((f) => f.evaluate(() => document.body?.innerText || '').catch(() => '')),
     );
@@ -993,6 +1013,7 @@ export class Zoom {
 
   // Closes Zoom pop-ups that can cover the chat ("Reclaim host", hardware-acceleration tip, OK/Got it dialogs)
   async dismissPopups() {
+    await this.zoomErrorBox().catch(() => {});
     for (const sel of ['button:has-text("Stay Co-Host")', 'button:has-text("Got it")', 'button:has-text("OK")', 'button:has-text("Close")', '[aria-label="close" i]', '[aria-label="Close" i]']) {
       const b = this.root.locator(sel).first();
       if (await b.isVisible().catch(() => false)) await b.click({ timeout: 2000 }).catch(() => {});

@@ -330,6 +330,7 @@ async function joinWithRetry() {
       const role = await zoom.role().catch(() => 'unknown');
       log(`Joined the webinar via ${how} as ${role}`);
       record('JOINED', '', '', '', `via ${how} · role: ${role}`);
+      { const ze = await zoom.zoomErrorBox().catch(() => ''); if (ze) { log(`⚠ ${ze} right after joining – Zoom shows "Something went wrong" (pressed Retry 3×); the connection check will rejoin`); record('NEEDS TEAM', '', '', '', `${ze} after joining – rejoining automatically; if it keeps happening, start/rejoin the webinar from Zoom yourself`); } }
       const probe = await zoom.readChat().catch(() => []);
       log(`Chat check: ${probe.length} message(s) visible · ${await zoom.diagnose('after-join').catch((e) => 'diag failed ' + e.message)}`);
       if (role === 'attendee' || how === 'audience link') {
