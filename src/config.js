@@ -23,7 +23,7 @@ const list = (k) => env(k, '').split(',').map((s) => s.trim().toLowerCase()).fil
 export const WEBINARS = {
   business: { name: '10 Min Business', joinUrl: 'https://sb.flexifunnels.com/genie-demo' },
   // Sales rules like 10 Min Business (same chat sheet, logs, numbers and history) – own join link and Zoom account (admin@)
-  faceless: { name: 'Build 8 Figure Business Faceless', joinUrl: 'https://us06web.zoom.us/webinar/register/WN_3vil-mKtRQGOWIP9gYYR_g' }, // sb.flexifunnels.com/faceless still points to an old webinar (WN_qmPLD…) – Zoom error 3038,
+  faceless: { name: 'Build 8 Figure Business Faceless', joinUrl: 'search:Faceless' }, // finds the live/today's Faceless webinar in the host (arman@) account – 11 AM and 7:30 PM are different webinars, and the old sb.flexifunnels.com/faceless link points to a dead one (Zoom error 3038)
   fifteen: {
     name: '15 Days First Sale Challenge',
     joinUrl: 'https://sb.flexifunnels.com/fifteendays',
