@@ -21,7 +21,7 @@ export const SEL = {
   chatSender: ['.chat-item__sender', '.new-chat-message__sender', '[class*="chat-item__sender"]', '[class*="sender"]'],
   chatText: ['.new-chat-message__text-content', '.chat-message__text-content', '[class*="text-content"]'],
   chatReceiverLabel: ['.chat-receiver-list__receiver', '.chat-receiver-list__chat-control-receiver', '[class*="receiver"]'],
-  chatInput: ['.chat-rtf-box__editor-outer [contenteditable="true"]', '.chat-box__chat-textarea', 'div[contenteditable="true"][class*="chat"]', 'textarea[class*="chat"]', '[contenteditable="true"][aria-label*="message" i]', 'textarea[placeholder*="message" i]', '[data-placeholder*="Type message" i]', '[placeholder*="Type message" i]'],
+  chatInput: ['.chat-rtf-box__editor-outer [contenteditable="true"]', '[class*="chat-rtf"] [contenteditable="true"]', '[class*="chat"] [contenteditable="true"]', '[class*="chat"] textarea:not(.hideme)', '.ProseMirror[contenteditable="true"]', '.chat-box__chat-textarea', 'div[contenteditable="true"][class*="chat"]', 'textarea[class*="chat"]', '[contenteditable="true"][aria-label*="message" i]', 'textarea[placeholder*="message" i]', '[data-placeholder*="Type message" i]', '[placeholder*="Type message" i]'],
   receiverButton: ['.chat-receiver-list__receiver', 'button[aria-label*="to:" i]', '[class*="receiver"] button', 'button:has-text("Everyone")', 'button:has-text("Hosts and Panelists")', 'button[aria-label*="send to" i]', '#chatReceiverMenu', '[class*="chat-receiver"] button'],
   receiverSearch: ['.chat-receiver-list__search input', 'input[placeholder*="search" i]'],
   receiverEveryone: ['text=/^(Everyone|All panelists and attendees)$/i'],
@@ -578,6 +578,16 @@ export class Zoom {
     // (.footer-chat-button__settings-container). The old selectors could hit that arrow, which opens a menu, not the chat.
     // Pick the real Chat button and never the settings/options part.
     let btn = null;
+    // Zoom labels the real button "open the chat panel" (and "close the chat panel" once it is open):
+    // if it says close, the panel is already open – never click it again (that would shut the chat).
+    const closeBtn = this.root.locator('button[aria-label*="close the chat panel" i], [role="button"][aria-label*="close the chat panel" i]').first();
+    const openBtn = this.root.locator('button[aria-label*="open the chat panel" i], [role="button"][aria-label*="open the chat panel" i]').first();
+    if (await closeBtn.isVisible().catch(() => false)) { await this.page.waitForTimeout(800); return; }
+    if (await openBtn.isVisible().catch(() => false)) {
+      await openBtn.click().catch(async () => { await openBtn.click({ force: true }).catch(() => {}); });
+      await this.page.waitForTimeout(1800);
+      if (await this.#chatBoxVisible()) return;
+    }
     const cands = this.root.locator('.footer-chat-button button, .footer-chat-button [role="button"], button[aria-label*="chat" i], [role="button"][aria-label*="chat" i], button:has-text("Chat")');
     const cn = await cands.count().catch(() => 0);
     for (let i = 0; i < cn; i++) {

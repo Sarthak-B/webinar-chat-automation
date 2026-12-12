@@ -1060,7 +1060,9 @@ async function chatLoop() {
     else if (Date.now() - emptySince > 5 * 60_000 && diagN < 3) {
       emptySince = Date.now();
       diagN++;
-      log(`Chat panel still shows 0 messages · ${await zoom.diagnose(`empty-chat-${diagN}`).catch(() => 'diag failed')}`);
+      const dg = await zoom.diagnose(`empty-chat-${diagN}`).catch(() => 'diag failed');
+      log(`Chat panel still shows 0 messages · ${dg}`);
+      record('WARNING', '', '', '', `chat panel empty · ${dg}`.slice(0, 480)); // in the sheet too, so it can be checked while the run is live
     }
     if (now.length && !dumped) {
       dumped = true;
