@@ -168,7 +168,7 @@ export const FALLBACK = {
   // after the pitch (pricing explained): make the number feel useful for choosing a plan / EMI / getting started
   pitch: {
     english: (n) => pick([
-      `${n ? `${n}, want` : 'Want'} help picking the right plan or using the EMI option? Type your WhatsApp number here – our senior mentor will call you shortly and help you get started today.`,
+      `${n ? `${n}, want` : 'Want'} help picking the right plan or using the EMI option? Just type your WhatsApp number 👇 Our senior mentor will call you and help you get started – only our mentor calls, no spam.`,
       `${n ? `${n}, if` : 'If'} you have any doubt about the offer, bonuses or payment, just drop your WhatsApp number here – our senior mentors will personally guide you.`,
     ]),
     hinglish: (n) => pick([
@@ -363,6 +363,13 @@ ${objs}
 
 WAYS TO ASK FOR THE NUMBER (angles for inspiration – never copy word for word):
 ${angles}
+
+HOW EVERY NUMBER ASK IS WRITTEN (when an ask is allowed):
+- Personal: use their first name and, if their earlier messages show their business, niche, goal or situation (e.g. "Clothing", "bakery", "job + side income", "Type 2"), tie the ask to it.
+- Specific benefit, not "a consultation": in one short call our senior mentor shows them which funnel / business to start with, which plan fits them, how EMI works and how to get started.
+- Easy: "just type your WhatsApp number 👇".
+- Reassuring and true: our senior mentor will definitely call them; only our mentor calls – no spam.
+- It always comes right after a genuinely useful answer, never instead of one. No fake urgency, scarcity or guilt.
 
 How to write:
 - Friendly and motivating: answer their doubt clearly, and where it fits (a beginner worry, "can I do this?", no tech skills, no time, no money, fear of failing, a first-time question) add ONE short encouraging touch that makes them feel they can do it – e.g. "many beginners start exactly like this", "aap bilkul kar sakte hain", "it's simpler than it looks". Genuine and warm, never hype, no fake claims, no income promises; skip it on purely factual answers. When number asks are allowed, let that confidence lead naturally into sharing their number for personal guidance.
@@ -594,7 +601,7 @@ JSON: {"action":"reply"|"ignore"|"escalate","reply":string|null,"objection":stri
       purpose === 'thanks'
         ? 'They just shared their number. Thank them politely and say our team will contact them on it shortly. One sentence. Do NOT ask for anything else.'
         : purpose === 'pitch'
-          ? `The offer and pricing have just been explained in the session. They have NOT shared their number yet. Write ONE or TWO short, warm lines that make sharing the number feel useful right now: our senior mentors can help them pick the right plan, explain the EMI / payment options and the bonuses, and help them get started today – so they should type their WhatsApp number here and a mentor will call them shortly. Vary the wording each time. Confident and helpful, never pushy, guilt-tripping, or fake urgency/scarcity; no promises about what Sir will do; do not quote prices unless they asked.${angle ? ` Angle you may use: ${angle}.` : ''} If their message contains a real question, answer it briefly first in one sentence (only facts you are sure of), then the invitation.`
+          ? `The offer and pricing have just been explained in the session. They have NOT shared their number yet. Write ONE or TWO short, warm lines that make sharing the number feel useful right now: in one short call our senior mentor helps them pick the right plan, explains the EMI / payment options and the bonuses, and helps them get started – tie it to their business/goal if their earlier messages show it. Tell them to just type their WhatsApp number here; our senior mentor will definitely call them, and only our mentor calls – no spam. Vary the wording each time. Confident and helpful, never pushy, guilt-tripping, or fake urgency/scarcity; no promises about what Sir will do; do not quote prices unless they asked.${angle ? ` Angle you may use: ${angle}.` : ''} If their message contains a real question, answer it briefly first in one sentence (only facts you are sure of), then the invitation.`
           : purpose === 'closing'
           ? `We are near the END of the session and they are one of the few people still here. They have NOT shared their number yet. Write ONE or TWO short, warm, motivating lines: thank them for staying with us this long (vary the wording), and softly invite them to type their contact number so our senior mentors can personally clear any doubt and guide them (say "our senior mentors", never "team will"). Soft and encouraging – never pushy, aggressive, guilt-tripping or fake urgency; no promises about what Sir will do; no prices.${angle ? ` Angle you may use: ${angle}.` : ''} If their message contains a real question, answer it briefly first in one sentence (only facts you are sure of), then the invitation.`
           : `They're taking part in the chat but haven't shared their number. Write ONE short, warm, optional-sounding line inviting them to share their contact number if they'd like a senior mentor to guide them personally – an offer, never a demand.${angle ? ` Angle to use: ${angle}.` : ''} Do not comment on their message or mood; no salesy hype.`;

@@ -1171,7 +1171,38 @@ async function attendeeLoop() {
 
 // Social proof ("Rahul, Iqra & Pradnya – your numbers have been shared…" to Everyone) is switched OFF for good:
 // it named attendees publicly and was not in the timesheet. Only the sheet's timed chats go to Everyone.
-const workers = [senderLoop(), scheduleLoop(), chatLoop(), attendeeLoop(), outboxLoop()];
+// After the pitch (sales webinars, AI replies on): a few honest public lines.
+//  • a simple "Type YES" invite (the YES answers then get a private number ask from the after-pitch push)
+//  • the real count of numbers saved so far (only when it's 10+, read from what the agent has saved)
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+async function pitchBroadcastLoop() {
+  if (cfg.buyers || !cfg.autoReply || cfg.dryRun) return;
+  const plan = [
+    { min: 3, kind: 'count' },
+    { min: 10, kind: 'yes' },
+    { min: 18, kind: 'count' },
+    { min: 28, kind: 'yes' },
+    { min: 35, kind: 'count' },
+  ];
+  const done = new Set();
+  while (running) {
+    const since = (Date.now() - unlockAt.getTime()) / 60_000;
+    for (const [i, p] of plan.entries()) {
+      if (done.has(i) || since < p.min) continue;
+      done.add(i);
+      if (since > p.min + 6) continue; // joined late – don't fire old ones in a burst
+      if (p.kind === 'count') {
+        const n = hasNumber.size;
+        if (n < 10) { record('SKIPPED', '', '', '', `live count line skipped – only ${n} numbers so far (needs 10+)`); continue; }
+        enqueue({ prio: 1, text: pick([`${n} people have already shared their number 🙌 Our senior mentors are calling everyone one by one – type your WhatsApp number 👇 to get your call too`, `${n} numbers in so far! 📞 Our senior mentors are calling each person personally – if you want help getting started, just type your WhatsApp number 👇`]), to: null, kind: 'TIMED Number push', note: `live count – ${n} numbers saved` });
+      } else {
+        enqueue({ prio: 1, text: pick([`Want our senior mentor to help you set this up personally? Type YES 👇`, `Kisko senior mentor se personally help chahiye start karne mein? Type YES 👇`]), to: null, kind: 'TIMED Number push', note: 'YES invite – YES answers get a private number ask' });
+      }
+    }
+    await sleep(20_000);
+  }
+}
+const workers = [senderLoop(), scheduleLoop(), chatLoop(), attendeeLoop(), outboxLoop(), pitchBroadcastLoop()];
 
 async function shutdown(reason) {
   if (!running) return;
