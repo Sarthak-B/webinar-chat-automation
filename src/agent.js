@@ -200,7 +200,9 @@ setInterval(async () => {
 if (cfg.buyers) unlockAt = new Date(0); // no pricing hold at all
 // HARD RULE: no number asks of any kind before 1 hour into the session (NUMBER_UNLOCK_MIN, default 60)
 // CLOSING PUSH (default 1h45 in → 9:15 PM for the 7:30 session): every message from someone without a number gets a soft number invite
-const closingPhase = () => !cfg.buyers && cfg.autoReply && Date.now() >= sessionStart.getTime() + cfg.closingPushMin * 60_000;
+// number push starts right after the pitch (pricing unlock); the last stretch (closingPushMin) switches to "thanks for staying" wording
+const closingPhase = () => !cfg.buyers && cfg.autoReply && Date.now() >= Math.min(unlockAt.getTime(), sessionStart.getTime() + cfg.closingPushMin * 60_000);
+const pushPurpose = () => (Date.now() >= sessionStart.getTime() + cfg.closingPushMin * 60_000 ? 'closing' : 'pitch');
 const closingAsks = new Map(); // name → { count, last }
 function canClosingAsk(sender) {
   if (hasNumber.has(sender)) return false;
@@ -224,7 +226,7 @@ let stayIdx = 0;
 const stayLine = (lang, n) => { const L = STAY[lang] ? lang : 'english'; const l = STAY[L](n); return l[stayIdx++ % l.length]; };
 if (!cfg.buyers) log(`Short answers + "keep watching the session" until ${clock(new Date(sessionStart.getTime() + cfg.fullAnswersMin * 60_000))} (${cfg.fullAnswersMin} min) – after that every FlexiFunnels / FlexiGenie doubt is solved fully`);
 log(cfg.buyers ? `Session start ${clock(sessionStart)} · buyers session – no pricing lock` : `Session start ${clock(sessionStart)} → number asks from ${clock(new Date(sessionStart.getTime() + cfg.numberUnlockMin * 60_000))} (${cfg.numberUnlockMin} min) · pricing unlocks at ${clock(unlockAt)} (${cfg.priceUnlockMin} min)`);
-if (!cfg.buyers && cfg.autoReply) log(`Closing push from ${clock(new Date(sessionStart.getTime() + cfg.closingPushMin * 60_000))} (${cfg.closingPushMin} min): every message from someone without a number gets a soft "thanks for staying – share your number" reply (max ${cfg.closingNudgeMax} per person, ${cfg.closingNudgeGapMin} min apart)`);
+if (!cfg.buyers && cfg.autoReply) log(`After-pitch number push from ${clock(unlockAt)} (plan / EMI / bonuses help → "type your WhatsApp number"), switching to the closing wording at ${clock(new Date(sessionStart.getTime() + cfg.closingPushMin * 60_000))} (${cfg.closingPushMin} min): every message from someone without a number gets a soft "thanks for staying – share your number" reply (max ${cfg.closingNudgeMax} per person, ${cfg.closingNudgeGapMin} min apart)`);
 const sentKeys = new Set();
 
 async function reloadSchedule() {
@@ -818,8 +820,8 @@ async function handle(sender, text) {
     }
     noteClosingAsk(sender); noteAsk(sender);
     const angle = numberBank.length ? numberBank[bankIdx++ % numberBank.length] : null;
-    const msg = await aiSlot(() => brain.compose({ purpose: 'closing', sender, said: text, lang, history: person(sender).history, recent: recentSent, angle: angle && `${angle.angle} – ${angle.line}`, pricingLocked: pricingLocked() }));
-    enqueue({ prio: 2, text: msg, to: sender, kind: 'NUMBER ASK', said: text, note: `closing push · ${lang}`, skipIf: () => hasNumber.has(sender) });
+    const msg = await aiSlot(() => brain.compose({ purpose: pushPurpose(), sender, said: text, lang, history: person(sender).history, recent: recentSent, angle: angle && `${angle.angle} – ${angle.line}`, pricingLocked: pricingLocked() }));
+    enqueue({ prio: 2, text: msg, to: sender, kind: 'NUMBER ASK', said: text, note: `${pushPurpose() === 'pitch' ? 'after-pitch number push' : 'closing push'} · ${lang}`, skipIf: () => hasNumber.has(sender) });
     lastReplyTo.set(sender, Date.now());
     return;
   }

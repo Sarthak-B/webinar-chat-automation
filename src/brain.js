@@ -165,6 +165,18 @@ export const FALLBACK = {
     ]),
     hindi: (n) => `${n ? `${n} जी, ` : ''}अंत तक साथ रहने के लिए धन्यवाद 🙏 कोई भी सवाल हो तो अपना कॉन्टैक्ट नंबर यहाँ टाइप कर दीजिए – हमारी सीनियर मेंटर टीम आपको व्यक्तिगत रूप से गाइड करेगी।`,
   },
+  // after the pitch (pricing explained): make the number feel useful for choosing a plan / EMI / getting started
+  pitch: {
+    english: (n) => pick([
+      `${n ? `${n}, want` : 'Want'} help picking the right plan or using the EMI option? Type your WhatsApp number here – our senior mentor will call you shortly and help you get started today.`,
+      `${n ? `${n}, if` : 'If'} you have any doubt about the offer, bonuses or payment, just drop your WhatsApp number here – our senior mentors will personally guide you.`,
+    ]),
+    hinglish: (n) => pick([
+      `${n ? `${n} ji, ` : ''}sahi plan chunne ya EMI option samajhne mein help chahiye? Apna WhatsApp number yahan type kijiye – humare senior mentor aapko jaldi call karke aaj hi start karwa denge.`,
+      `${n ? `${n} ji, ` : ''}offer, bonuses ya payment ko lekar koi bhi doubt ho to apna WhatsApp number yahan daal dijiye – senior mentors personally guide karenge.`,
+    ]),
+    hindi: (n) => `${n ? `${n} जी, ` : ''}सही प्लान चुनने या EMI विकल्प समझने में मदद चाहिए? अपना WhatsApp नंबर यहाँ टाइप कीजिए – हमारे सीनियर मेंटर जल्द कॉल करके आपको आज ही शुरू करवा देंगे।`,
+  },
   ask: {
     // the approved transition: no claims about what the mentor/sales team will do – just an optional offer
     english: (n) => `${n ? `${n}, if` : 'If'} you'd like a mentor to walk you through your first steps personally, just share your number here.`,
@@ -580,7 +592,9 @@ JSON: {"action":"reply"|"ignore"|"escalate","reply":string|null,"objection":stri
     const task =
       purpose === 'thanks'
         ? 'They just shared their number. Thank them politely and say our team will contact them on it shortly. One sentence. Do NOT ask for anything else.'
-        : purpose === 'closing'
+        : purpose === 'pitch'
+          ? `The offer and pricing have just been explained in the session. They have NOT shared their number yet. Write ONE or TWO short, warm lines that make sharing the number feel useful right now: our senior mentors can help them pick the right plan, explain the EMI / payment options and the bonuses, and help them get started today – so they should type their WhatsApp number here and a mentor will call them shortly. Vary the wording each time. Confident and helpful, never pushy, guilt-tripping, or fake urgency/scarcity; no promises about what Sir will do; do not quote prices unless they asked.${angle ? ` Angle you may use: ${angle}.` : ''} If their message contains a real question, answer it briefly first in one sentence (only facts you are sure of), then the invitation.`
+          : purpose === 'closing'
           ? `We are near the END of the session and they are one of the few people still here. They have NOT shared their number yet. Write ONE or TWO short, warm, motivating lines: thank them for staying with us this long (vary the wording), and softly invite them to type their contact number so our senior mentors can personally clear any doubt and guide them (say "our senior mentors", never "team will"). Soft and encouraging – never pushy, aggressive, guilt-tripping or fake urgency; no promises about what Sir will do; no prices.${angle ? ` Angle you may use: ${angle}.` : ''} If their message contains a real question, answer it briefly first in one sentence (only facts you are sure of), then the invitation.`
           : `They're taking part in the chat but haven't shared their number. Write ONE short, warm, optional-sounding line inviting them to share their contact number if they'd like a senior mentor to guide them personally – an offer, never a demand.${angle ? ` Angle to use: ${angle}.` : ''} Do not comment on their message or mood; no salesy hype.`;
     try {
@@ -588,12 +602,12 @@ JSON: {"action":"reply"|"ignore"|"escalate","reply":string|null,"objection":stri
         `${this.#context({ sender, lang, hasNumber: purpose === 'thanks' ? true : 'ask', history, recent })}${pricingLocked ? '\nPRICING IS LOCKED: no prices, amounts, EMI, token, offers or payment links.' : ''}\n\nTheir latest message: """${String(said || '').slice(0, 300)}"""\n\nTask: ${task}\nJSON: {"message": string}`,
         0.9,
       );
-      const msg = this.#guard(out.message, { hasNumber: purpose === 'thanks', lang, sender, needsAsk: purpose === 'ask' || purpose === 'closing', pricingLocked });
+      const msg = this.#guard(out.message, { hasNumber: purpose === 'thanks', lang, sender, needsAsk: purpose === 'ask' || purpose === 'closing' || purpose === 'pitch', pricingLocked });
       if (msg) return msg;
     } catch {
       /* fall through */
     }
-    const f = FALLBACK[purpose === 'thanks' ? 'thanks' : purpose === 'closing' ? 'closing' : 'ask'];
+    const f = FALLBACK[purpose === 'thanks' ? 'thanks' : purpose === 'closing' ? 'closing' : purpose === 'pitch' ? 'pitch' : 'ask'];
     return (f[lang] || f.english)(name);
   }
 }
