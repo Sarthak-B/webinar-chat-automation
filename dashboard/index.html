@@ -901,7 +901,7 @@ input:focus,textarea:focus{box-shadow:0 0 0 4px rgba(214,242,60,.12)}
     <div class="wrap">
       <span class="pb-label">Webinar</span>
       <button class="pg" data-w="business"><i></i>10 Min Business<small>7:30 PM · marketing@</small></button><a class="pg-new" data-w="business" target="_blank" rel="noopener" title="Open 10 Min Business in a new tab">↗</a>
-      <button class="pg" data-w="fifteen"><i></i>15 Days Challenge<small>Buyers · arman@</small></button><a class="pg-new" data-w="fifteen" target="_blank" rel="noopener" title="Open 15 Days Challenge in a new tab">↗</a>
+      <button class="pg" data-w="fifteen"><i></i>15 Days Challenge<small>Buyers · admin@</small></button><a class="pg-new" data-w="fifteen" target="_blank" rel="noopener" title="Open 15 Days Challenge in a new tab">↗</a>
       <button class="pg" data-w="faceless"><i></i>Faceless<small>Sales · arman@</small></button><a class="pg-new" data-w="faceless" target="_blank" rel="noopener" title="Open Faceless in a new tab">↗</a>
       <span class="pb-hint">Each webinar is its own page – open two in separate tabs to watch both.</span>
     </div>
@@ -1450,7 +1450,7 @@ function renderWebinar() {
   $('#step1Title').textContent = isFifteen() ? 'Which day is running?' : 'Which tab should it read?';
   $('#step1Sub').textContent = isFifteen() ? 'The "Day …" tabs from the 15 Days Challenge Chats sheet. Times count from 7:00 PM.' : 'Only tabs with a "Video Time" header are shown.';
   const j = $('#sumJoin'); if (j && !directState().on) { j.textContent = joinLabel(); j.title = WEBINARS[S.webinar].join; }
-  $('#directSub').textContent = `Paste a Zoom webinar link or ID to skip everything else. The agent joins that webinar right away with the ${isFifteen() ? '15 Days Challenge Zoom account' : S.webinar === 'faceless' ? 'Faceless (host) Zoom account, arman@,' : '10 Min Business (host) Zoom account'} and stays until it ends.`;
+  $('#directSub').textContent = `Paste a Zoom webinar link or ID to skip everything else. The agent joins that webinar right away with the ${isFifteen() ? '15 Days Challenge (host) Zoom account, admin@,' : S.webinar === 'faceless' ? 'Faceless (host) Zoom account, arman@,' : '10 Min Business (host) Zoom account'} and stays until it ends.`;
   renderDirect(); renderLaunch(); renderAcct();
 }
 function markPage() {
@@ -1560,9 +1560,9 @@ function renderDirect() {
     : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg><span>${d.msg}</span>`;
   const j = $('#sumJoin'); if (j) { j.textContent = d.on && d.ok ? `${d.label} · host` : joinLabel(); }
 }
-// Zoom account per run: Auto = 10 Min Business → marketing@, 15 Days → arman@ (override for tests)
+// Zoom account per run: Auto = 10 Min Business → marketing@, 15 Days → admin@, Faceless → arman@ (override for tests)
 S.acct = 'auto';
-function acctUsed() { return S.acct !== 'auto' ? S.acct : ({ fifteen: 'arman', faceless: 'arman' }[S.webinar] || 'marketing'); }
+function acctUsed() { return S.acct !== 'auto' ? S.acct : ({ fifteen: 'admin', faceless: 'arman' }[S.webinar] || 'marketing'); }
 function renderAcct() {
   $$('#acctSeg button').forEach((b) => b.classList.toggle('on', b.dataset.acct === S.acct));
   const h = $('#acctHint'); if (!h) return;

@@ -26,7 +26,7 @@ export const WEBINARS = {
   faceless: { name: 'Build 8 Figure Business Faceless', joinUrl: 'search:Faceless' }, // finds the live/today's Faceless webinar in the host (arman@) account – 11 AM and 7:30 PM are different webinars, and the old sb.flexifunnels.com/faceless link points to a dead one (Zoom error 3038)
   fifteen: {
     name: '15 Days First Sale Challenge',
-    joinUrl: 'https://sb.flexifunnels.com/fifteendays',
+    joinUrl: 'search:15 Days', // finds today's 15 Days webinar in the host account (admin@) – no redirect links
     sheetId: '1T4UCbX34Yyxw14VFcN1xsTMlMnH-ffR0f21BgYegZ5w', // "15 Days Challenge Chats" – one tab per day
     start: '7:00 PM', // the Minute/Second columns count from here
   },
@@ -59,7 +59,7 @@ export function loadConfig() {
     ...(() => {
       // auto: 10 Min Business → marketing@ (ZOOM_EMAIL), 15 Days → arman@ (ZOOM_EMAIL_FIFTEEN), Faceless → admin@ (ZOOM_EMAIL_ADMIN)
       const acc = env('ZOOM_ACCOUNT', 'auto');
-      const a = ['marketing', 'arman', 'admin'].includes(acc) ? acc : webinar === 'fifteen' ? 'arman' : webinar === 'faceless' ? 'arman' : 'marketing';
+      const a = ['marketing', 'arman', 'admin'].includes(acc) ? acc : webinar === 'fifteen' ? 'admin' : webinar === 'faceless' ? 'arman' : 'marketing';
       const sfx = { marketing: '', arman: '_FIFTEEN', admin: '_ADMIN' }[a];
       return { zoomAccount: a, zoomEmail: env(`ZOOM_EMAIL${sfx}`, ''), zoomPassword: env(`ZOOM_PASSWORD${sfx}`, '') };
     })(),
