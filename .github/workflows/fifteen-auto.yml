@@ -1,0 +1,30 @@
+name: 15 Days auto-start
+
+# Every day at ~6:45 PM IST GitHub starts the 15 Days agent on arman@: it starts the webinar,
+# joins as host and only answers questions (no timed chats), each answer + one short Telegram line.
+# To pause it, add a repository variable FIFTEEN_AUTO = off (Settings → Secrets and variables → Actions → Variables).
+on:
+  schedule:
+    - cron: '15 13 * * *' # 13:15 UTC = 6:45 PM IST (GitHub can run it a few minutes late)
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    if: ${{ vars.FIFTEEN_AUTO != 'off' }}
+    steps:
+      - name: Start the 15 Days agent (unless one is already running)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          active=$(gh run list -R "$REPO" --workflow webinar-agent.yml -L 20 --json status,displayTitle \
+            -q '[.[] | select((.status=="in_progress" or .status=="queued" or .status=="waiting") and (.displayTitle|test("15 Days")))] | length')
+          if [ "$active" != "0" ]; then echo "A 15 Days agent is already running – nothing to do"; exit 0; fi
+          gh workflow run webinar-agent.yml -R "$REPO" --ref main \
+            -f webinar=fifteen -f zoom_account=arman -f tab="Day 1 Chats" -f mode=replies
+          echo "Started the 15 Days agent (replies only, arman@)"
