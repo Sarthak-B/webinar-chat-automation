@@ -144,7 +144,28 @@ if (!numberBank.length && !cfg.buyers) {
 const brain = new Brain({ ...cfg, replies, objections, numberBank });
 log(`Loaded ${replies.length} reply facts, ${objections.length} objection lines, ${numberBank.length} number-ask angles · voice: ${cfg.personaName} · AI: ${cfg.aiName}`);
 
-const first = await readSchedule();
+// 15 Days: if the day tab can't be read (or has no chats), the agent still joins and answers people –
+// it just sends no timed chats. Sales webinars keep the old behaviour (their timed chats are the session).
+let sheetTrouble = '';
+const first = await (async () => {
+  for (let i = 1; i <= 3; i++) {
+    try {
+      const r = await readSchedule();
+      if (r.items.length || !cfg.buyers) return r;
+      sheetTrouble = `no timed chats found in "${cfg.scheduleTab}"`;
+      break;
+    } catch (e) {
+      if (!cfg.buyers) throw e;
+      sheetTrouble = `couldn't read "${cfg.scheduleTab}" (${e.message})`;
+      await sleep(5000 * i);
+    }
+  }
+  return { rows: [], items: [] };
+})();
+if (sheetTrouble) {
+  cfg.timedOff = true;
+  log(`⚠ 15 Days timed chats skipped – ${sheetTrouble}. The agent still joins and answers every question.`);
+}
 const scheduleRows = first.rows;
 // 15 Days: Telegram + SB Doers links from the day tab (fallback: the Attendee Replies tab)
 // 15 Days: answer the doubt, then ONE short Telegram line (link from the day tab, else the challenge group page). Nothing more.
@@ -158,6 +179,11 @@ function withCommunity(reply, sender, lang) {
   return r ? `${r} ${tail}` : tail;
 }
 let schedule = first.items;
+if (!schedule.length && cfg.buyers) {
+  // placeholder session window (start → +4 h) so joining/ending still work; nothing in it is ever sent (timedOff)
+  const st = startDate(cfg.sessionStartClock) || new Date();
+  schedule = [{ at: st, text: '', type: 'placeholder', video: '', host: '' }, { at: new Date(st.getTime() + 4 * 3600e3), text: '', type: 'placeholder', video: '', host: '' }];
+}
 if (!schedule.length) throw new Error(`No timed chats found in "${cfg.scheduleTab}"`);
 log(`"${cfg.scheduleTab}": ${schedule.length} timed chats, ${clock(schedule[0].at)} → ${clock(schedule.at(-1).at)}${schedule.skipped ? ` · ${schedule.skipped} non-chat rows (Poll/Q&A…) left out` : ''}`);
 
@@ -232,6 +258,7 @@ const sentKeys = new Set();
 async function reloadSchedule() {
   try {
     const { rows, items } = await readSchedule();
+    if (!items.length) return; // never swap a working copy (or the placeholder) for an empty one
     schedule = shiftRows(items);
     const st = cfg.buyers ? null : parseSessionStart(rows);
     if (st) {
@@ -246,6 +273,7 @@ async function reloadSchedule() {
 await agentLog.init();
 await numbers.init();
 record('START', '', '', '', `tab="${cfg.scheduleTab}" dryRun=${cfg.dryRun} autoReply=${cfg.autoReply} · pricing unlocks ${clock(unlockAt)}`);
+if (sheetTrouble) record('WARNING', '', '', '', `timed chats off – ${sheetTrouble}; still answering everyone`);
 const history = new History({ cfg, today, clock, log }); // written once, when the webinar ends
 
 // ---------- Wait until it's time to join ----------
