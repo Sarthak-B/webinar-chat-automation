@@ -147,6 +147,37 @@ log(`Loaded ${replies.length} reply facts, ${objections.length} objection lines,
 // 15 Days: if the day tab can't be read (or has no chats), the agent still joins and answers people –
 // it just sends no timed chats. Sales webinars keep the old behaviour (their timed chats are the session).
 let sheetTrouble = '';
+// 15 Days "auto" tab: today's day number from the batch's Day 0 date (IST). Days before fifteenTimedFromDay, or days
+// with no matching "Day N Chats" tab, run with AI replies only (no timed chats); from then on the matching tab is used.
+if (cfg.buyers && /^auto$/i.test(cfg.scheduleTab || '')) {
+  const ist = (d) => new Date(new Date(d).toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const d0 = new Date(`${cfg.fifteenDay0}T00:00:00+05:30`);
+  const today = ist(Date.now()); today.setHours(0, 0, 0, 0);
+  const day0 = ist(d0); day0.setHours(0, 0, 0, 0);
+  const dayN = Math.round((today - day0) / 86400e3);
+  const tabs = await schedSheet.listDayTabs().catch(() => []);
+  const match = tabs.find((t) => new RegExp(`^\\s*day\\s*${dayN}\\s*chats?\\s*$`, 'i').test(t));
+  if (dayN >= cfg.fifteenTimedFromDay && match) {
+    cfg.scheduleTab = match; cfg.timedOff = false;
+    log(`15 Days · Day ${dayN} (Day 0 = ${cfg.fifteenDay0}) → timed chats from "${match}" + AI replies`);
+  } else {
+    cfg.scheduleTab = match || tabs[0] || 'Day 1 Chats'; cfg.timedOff = true;
+    const why = dayN < cfg.fifteenTimedFromDay ? `today is Day ${dayN} – timed chats start from Day ${cfg.fifteenTimedFromDay}` : `no "Day ${dayN} Chats" tab in the 15 Days sheet`;
+    log(`15 Days · Day ${dayN} → AI replies only (${why})`);
+  }
+}
+// 15 Days picked by hand on the dashboard: the chosen tab's timed chats are only used if it IS today's day (and Day ≥ fifteenTimedFromDay)
+else if (cfg.buyers && cfg.scheduleTab && !cfg.directUrl && !cfg.testFromNow && !cfg.dryRun) {
+  const ist = (d) => new Date(new Date(d).toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const today = ist(Date.now()); today.setHours(0, 0, 0, 0);
+  const day0 = ist(new Date(`${cfg.fifteenDay0}T00:00:00+05:30`)); day0.setHours(0, 0, 0, 0);
+  const dayN = Math.round((today - day0) / 86400e3);
+  const tabDay = Number((cfg.scheduleTab.match(/\bday\s*(\d+)/i) || [])[1]);
+  if (!cfg.timedOff && (dayN < cfg.fifteenTimedFromDay || tabDay !== dayN)) {
+    cfg.timedOff = true;
+    log(`15 Days · today is Day ${dayN} but "${cfg.scheduleTab}" was picked – timed chats OFF, AI replies only`);
+  }
+}
 const first = await (async () => {
   for (let i = 1; i <= 3; i++) {
     try {

@@ -2850,7 +2850,7 @@ function fifteenTick(props, today, nowMin) {
     if (runs.some(function (w) { return /15 Days/i.test(String(w.display_title || w.name || '')); })) { props.setProperty('AUTO_DONE_fifteen', today); Logger.log('A 15 Days agent is already ' + status); return; }
   }
   const res = github('POST', '/repos/' + REPO + '/actions/workflows/webinar-agent.yml/dispatches', JSON.stringify({
-    ref: 'main', inputs: { webinar: 'fifteen', zoom_account: 'admin', tab: 'Day 1 Chats', mode: 'replies' },
+    ref: 'main', inputs: { webinar: 'fifteen', zoom_account: 'admin', tab: 'auto', mode: 'replies' },
   }));
   Logger.log('Automatic 15 Days run: ' + (res.status === 204 ? 'started ✓' : 'FAILED ' + res.status + ' ' + JSON.stringify(res.data)));
   if (res.status === 204) props.setProperty('AUTO_DONE_fifteen', today);

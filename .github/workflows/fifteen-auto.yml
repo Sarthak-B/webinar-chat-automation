@@ -33,5 +33,5 @@ jobs:
             -q '[.[] | select((.status=="in_progress" or .status=="queued" or .status=="waiting") and (.displayTitle|test("15 Days")))] | length')
           if [ "$active" != "0" ]; then echo "A 15 Days agent is already running – nothing to do"; exit 0; fi
           gh workflow run webinar-agent.yml -R "$REPO" --ref main \
-            -f webinar=fifteen -f zoom_account=admin -f tab="Day 1 Chats" -f mode=replies
+            -f webinar=fifteen -f zoom_account=admin -f tab="auto" -f mode=replies
           echo "Started the 15 Days agent (replies only, admin@)"

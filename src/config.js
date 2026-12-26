@@ -80,6 +80,9 @@ export function loadConfig() {
     // 10 Min Business → FlexiGenie chat sheet · 15 Days → 15 Days Challenge Chats sheet (logs, numbers, everything)
     sheetId: sheetIdOf(webinar === 'fifteen' ? env('FIFTEEN_SHEET_ID', W.sheetId) : env('SHEET_ID', '1sx70CnDmaDxci5xJ81UiAuZ1ZgoVLAKgOAX_cJOa4l8')),
     googleCreds: req('GOOGLE_SERVICE_ACCOUNT_JSON'),
+    // 15 Days: tab "auto" = pick today's "Day N Chats" tab from the batch's Day 0 date; timed chats only from Day N ≥ fifteenTimedFromDay
+    fifteenDay0: env('FIFTEEN_DAY0', '2026-12-24'),
+    fifteenTimedFromDay: Number(env('FIFTEEN_TIMED_FROM_DAY', '6')),
     scheduleTab: env('SCHEDULE_TAB', ''), // empty = ask which tab (terminal) – the dashboard always passes one
     repliesTab: env('REPLIES_TAB', 'Attendee Replies'),
     objectionsTab: env('OBJECTIONS_TAB', 'Objection Handling'),
