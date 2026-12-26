@@ -332,6 +332,24 @@ function autoTick() {
     if (props.getProperty(doneKey) === today) return;
     if (autoStart(r)) props.setProperty(doneKey, today); // once per slot per day (also when someone launched by hand); a failed start retries in 5 min
   });
+  fifteenTick(props, today, nowMin);
+}
+// 15 Days Challenge: every day 6:45–7:30 PM start ONE agent on admin@ (its host) – replies only, each answer + a Telegram line.
+// Pause it with the script property FIFTEEN_AUTO = off.
+function fifteenTick(props, today, nowMin) {
+  if (String(props.getProperty('FIFTEEN_AUTO') || '').toLowerCase() === 'off') return;
+  if (nowMin < 18 * 60 + 45 || nowMin > 19 * 60 + 30) return;
+  if (props.getProperty('AUTO_DONE_fifteen') === today) return;
+  for (const status of ['in_progress', 'queued']) {
+    const x = github('GET', '/repos/' + REPO + '/actions/workflows/webinar-agent.yml/runs?status=' + status + '&per_page=20');
+    const runs = (x.status === 200 && x.data && x.data.workflow_runs) || [];
+    if (runs.some(function (w) { return /15 Days/i.test(String(w.display_title || w.name || '')); })) { props.setProperty('AUTO_DONE_fifteen', today); Logger.log('A 15 Days agent is already ' + status); return; }
+  }
+  const res = github('POST', '/repos/' + REPO + '/actions/workflows/webinar-agent.yml/dispatches', JSON.stringify({
+    ref: 'main', inputs: { webinar: 'fifteen', zoom_account: 'admin', tab: 'Day 1 Chats', mode: 'replies' },
+  }));
+  Logger.log('Automatic 15 Days run: ' + (res.status === 204 ? 'started ✓' : 'FAILED ' + res.status + ' ' + JSON.stringify(res.data)));
+  if (res.status === 204) props.setProperty('AUTO_DONE_fifteen', today);
 }
 // Which days a slot runs: day names in its "When" column (e.g. "Tue · Wed · Thu · Sun – 7:30 PM webinar").
 // No day names → every day ("morning" alone defaults to Sundays).
