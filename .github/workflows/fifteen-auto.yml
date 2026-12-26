@@ -26,6 +26,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          # GitHub sometimes runs a schedule hours late – only start between 6:30 and 7:45 PM IST, never at night
+          now=$(TZ=Asia/Kolkata date +%H%M)
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && { [ "$now" -lt 1830 ] || [ "$now" -gt 1945 ]; }; then echo "It's $now IST – outside 18:30–19:45, not starting"; exit 0; fi
           active=$(gh run list -R "$REPO" --workflow webinar-agent.yml -L 20 --json status,displayTitle \
             -q '[.[] | select((.status=="in_progress" or .status=="queued" or .status=="waiting") and (.displayTitle|test("15 Days")))] | length')
           if [ "$active" != "0" ]; then echo "A 15 Days agent is already running – nothing to do"; exit 0; fi
