@@ -52,6 +52,14 @@ const noRestart = () => { try { fs.writeFileSync('.no-restart', '1'); } catch { 
 
 // ---------- Step 1: which tab? (asked before any schedule data is read) ----------
 async function chooseTab() {
+  // 15 Days: "auto" is resolved later (today's Day N tab), and a missing/unreadable tab must never stop the agent –
+  // it then just answers people without timed chats.
+  if (cfg.buyers && cfg.scheduleTab) {
+    if (/^auto$/i.test(cfg.scheduleTab)) return cfg.scheduleTab;
+    const t = await schedSheet.listDayTabs().catch(() => null);
+    if (!t || !t.includes(cfg.scheduleTab)) log(`⚠ 15 Days tab "${cfg.scheduleTab}" ${t ? 'not found' : "couldn't be checked"} – carrying on (AI replies keep working)`);
+    return cfg.scheduleTab;
+  }
   const tabs = cfg.buyers ? await schedSheet.listDayTabs() : await sheet.listScheduleTabs();
   if (!tabs.length) throw new Error(cfg.buyers ? 'No "Day …" tabs found in the 15 Days sheet' : 'No schedule tabs (with a "Video Time" header) found in the sheet');
   if (cfg.scheduleTab) {
