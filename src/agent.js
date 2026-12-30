@@ -502,6 +502,7 @@ function checkEcho(text) {
   }, 6000);
 }
 
+let timedFails = 0; // 15 Days: timed chats failing in a row
 async function senderLoop() {
   while (running) {
     const now = Date.now();
@@ -533,6 +534,7 @@ async function senderLoop() {
       if (!job.to) checkEcho(job.text);
       if (!job.to && /^TIMED/.test(job.kind) && /\b(type|comment|write|tell|reply|drop|answer|share your (city|goal|business|niche|experience))\b/i.test(job.text) && !asksForNumber(job.text)) lastPromptAt = Date.now();
       record(job.kind, job.to, job.text, job.said || '', job.note || '');
+      if (/^TIMED/.test(job.kind)) timedFails = 0;
       job.onDone?.(true);
       if (job.qa) history.qaRow({ ...job.qa, reply: job.text });
       if (job.to) {
@@ -550,6 +552,17 @@ async function senderLoop() {
         job.notBefore = Date.now() + 5000;
         queue.push(job);
         log(`"to:" wasn't Everyone – holding "${job.text.slice(0, 40)}…" and retrying`);
+      } else if (cfg.buyers && /^TIMED/.test(job.kind)) {
+        // 15 Days: a timed chat that won't send is simply dropped (no retries holding the sender) – answering people comes first.
+        // After 3 timed chats in a row fail, timed chats switch off for the rest of the session.
+        timedFails += 1;
+        record('FAILED', job.to, job.text, '', `${e.message} – timed chat skipped (15 Days keeps answering people)`);
+        if (timedFails >= 3 && !cfg.timedOff) {
+          cfg.timedOff = true;
+          for (let i = queue.length - 1; i >= 0; i--) if (/^TIMED/.test(queue[i].kind)) queue.splice(i, 1);
+          log('⚠ 3 timed chats in a row failed – timed chats OFF for this session; still answering every question');
+          record('WARNING', '', '', '', 'timed chats switched off after 3 failures in a row – AI replies continue');
+        }
       } else if (!/sent privately/i.test(e.message) && (job.tries || 0) < 3) {
         // NOTHING is dropped on a hiccup (chat box not found for a moment, Zoom busy, person briefly not in the
         // "to" list…): reopen the chat and try again – after 8 s, 25 s and 60 s – before giving up
@@ -607,6 +620,7 @@ async function scheduleLoop() {
   setTimeout(() => { if (quietSkipped) log(`${quietSkipped} timed chats were already past when this run started – skipped (the next one goes out on time)`); }, 20_000);
   let lastReload = Date.now();
   while (running) {
+    if (cfg.timedOff) return; // switched off mid-session (15 Days: timed chats kept failing)
     const now = Date.now();
     for (const item of schedule) {
       if (sentKeys.has(item.key)) continue;
